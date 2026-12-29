@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { MessageCircle, Search, Settings2, Tag } from 'lucide-react';
+import { MessageCircle, Search, Tag } from 'lucide-react';
 import { useLanguage } from '../context/useLanguage';
 import { useSiteSettings } from '../context/useSiteSettings';
 import { DEFAULT_PRODUCTS } from '../data/defaultCatalog';
@@ -28,7 +28,7 @@ function getLocalizedProduct(product, defaultsMap) {
   };
 }
 
-export default function ProductsSection({ products, onOpenEditor }) {
+export default function ProductsSection({ products }) {
   const { t } = useLanguage();
   const { settings } = useSiteSettings();
   const [selectedCategory, setSelectedCategory] = useState(ALL_CATEGORY);
@@ -72,31 +72,20 @@ export default function ProductsSection({ products, onOpenEditor }) {
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         {/* Heading Row */}
-        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-semibold tracking-wide text-emerald-800 uppercase dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
-              <Tag className="brand-primary-text h-3.5 w-3.5" aria-hidden="true" />
-              {t.products.badge}
-            </span>
-            <h2
-              id="products-heading"
-              className="mt-3 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
-            >
-              {t.products.heading}
-            </h2>
-            <p className="mt-3 text-base text-slate-600 dark:text-slate-300 sm:text-lg">
-              {t.products.subtitle}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onOpenEditor('products')}
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-2 self-start rounded-full border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-sky-300 hover:bg-sky-50 hover:text-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:bg-slate-800 lg:self-auto"
+        <div className="max-w-2xl">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-semibold tracking-wide text-emerald-800 uppercase dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
+            <Tag className="brand-primary-text h-3.5 w-3.5" aria-hidden="true" />
+            {t.products.badge}
+          </span>
+          <h2
+            id="products-heading"
+            className="mt-3 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
           >
-            <Settings2 className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-            {t.products.editBtn}
-          </button>
+            {t.products.heading}
+          </h2>
+          <p className="mt-3 text-base text-slate-600 dark:text-slate-300 sm:text-lg">
+            {t.products.subtitle}
+          </p>
         </div>
 
         {/* Category Filter + Search Bar */}

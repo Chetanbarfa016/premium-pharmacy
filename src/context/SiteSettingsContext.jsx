@@ -5,6 +5,7 @@ import {
 } from './useSiteSettings';
 
 const SETTINGS_STORAGE_KEY = 'vitalcare_site_settings_v2';
+const ENQUIRIES_STORAGE_KEY = 'vitalcare_enquiries_v1';
 
 function mergeWithDefaults(parsed) {
   if (!parsed || typeof parsed !== 'object') return DEFAULT_SITE_SETTINGS;
@@ -54,6 +55,17 @@ function loadSettings() {
   return DEFAULT_SITE_SETTINGS;
 }
 
+function loadEnquiries() {
+  try {
+    const raw = window.localStorage.getItem(ENQUIRIES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function applyThemeCssVariables(theme) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
@@ -65,6 +77,7 @@ function applyThemeCssVariables(theme) {
 
 export function SiteSettingsProvider({ children }) {
   const [settings, setSettings] = useState(loadSettings);
+  const [enquiries, setEnquiries] = useState(loadEnquiries);
   const [storageWarning, setStorageWarning] = useState('');
 
   useEffect(() => {
@@ -79,6 +92,9 @@ export function SiteSettingsProvider({ children }) {
         } catch {
           // Ignore malformed storage updates
         }
+      }
+      if (e.key === ENQUIRIES_STORAGE_KEY) {
+        setEnquiries(loadEnquiries());
       }
     };
     window.addEventListener('storage', onStorage);
@@ -98,6 +114,42 @@ export function SiteSettingsProvider({ children }) {
       );
       return false;
     }
+  };
+
+  const persistEnquiries = (nextList) => {
+    setEnquiries(nextList);
+    try {
+      window.localStorage.setItem(ENQUIRIES_STORAGE_KEY, JSON.stringify(nextList));
+    } catch {
+      // Ignore quota error
+    }
+  };
+
+  const addEnquiry = (entry) => {
+    const newEntry = {
+      id: `enq-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      createdAt: new Date().toISOString(),
+      status: 'new',
+      fullName: String(entry.fullName || '').trim(),
+      phone: String(entry.phone || '').trim(),
+      email: String(entry.email || '').trim(),
+      subject: String(entry.subject || '').trim(),
+      message: String(entry.message || '').trim(),
+    };
+    persistEnquiries([newEntry, ...enquiries]);
+    return newEntry;
+  };
+
+  const updateEnquiryStatus = (id, status) => {
+    persistEnquiries(enquiries.map((e) => (e.id === id ? { ...e, status } : e)));
+  };
+
+  const deleteEnquiry = (id) => {
+    persistEnquiries(enquiries.filter((e) => e.id !== id));
+  };
+
+  const clearEnquiries = () => {
+    persistEnquiries([]);
   };
 
   const updateSettings = (updater) => {
@@ -128,11 +180,16 @@ export function SiteSettingsProvider({ children }) {
     <SiteSettingsContext.Provider
       value={{
         settings,
+        enquiries,
         storageWarning,
         updateSettings,
         resetAllSettings,
         exportConfigJson,
         importConfigJson,
+        addEnquiry,
+        updateEnquiryStatus,
+        deleteEnquiry,
+        clearEnquiries,
       }}
     >
       {children}

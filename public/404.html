@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Redirecting...</title>
+    <script>
+      (function () {
+        var path = window.location.pathname;
+        var base = path.replace(/\/admin\/?$/i, '/');
+        if (/\/admin\/?$/i.test(path)) {
+          window.location.replace(base + '#/admin');
+        } else {
+          window.location.replace('/premium-pharmacy/');
+        }
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

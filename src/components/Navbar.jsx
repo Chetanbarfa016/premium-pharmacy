@@ -5,7 +5,6 @@ import {
   MessageCircle,
   Moon,
   Phone,
-  SlidersHorizontal,
   Sun,
   X,
 } from 'lucide-react';
@@ -16,7 +15,7 @@ import { useSiteSettings } from '../context/useSiteSettings';
 import { useTheme } from '../context/useTheme';
 import { buildWhatsAppUrl } from '../data/storeConfig';
 
-export default function Navbar({ onOpenAdmin }) {
+export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { isDark, toggleTheme } = useTheme();
@@ -183,18 +182,6 @@ export default function Navbar({ onOpenAdmin }) {
             )}
           </button>
 
-          {/* Admin Panel Quick Button */}
-          <button
-            type="button"
-            onClick={onOpenAdmin}
-            aria-label={lang === 'hi' ? 'एडमिन पैनल खोलें' : 'Open Admin Panel'}
-            title={lang === 'hi' ? 'एडमिन पैनल (वेबसाइट मैनेज करें)' : 'Admin Panel (Manage Website)'}
-            className="hidden h-10 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-xs transition-all hover:-translate-y-0.5 hover:border-sky-300 hover:bg-sky-50 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200 dark:hover:border-sky-500/50 dark:hover:bg-slate-800 sm:inline-flex"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden xl:inline">{lang === 'hi' ? 'एडमिन' : 'Admin'}</span>
-          </button>
-
           {/* Desktop WhatsApp CTA */}
           <a
             href={buildWhatsAppUrl(undefined, waNumber)}
@@ -269,17 +256,6 @@ export default function Navbar({ onOpenAdmin }) {
                         {t.nav.themeDark}
                       </>
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileOpen(false);
-                      onOpenAdmin();
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 dark:border-sky-500/30 dark:bg-sky-950/60 dark:text-sky-300"
-                  >
-                    <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                    {lang === 'hi' ? 'एडमिन पैनल' : 'Admin Panel'}
                   </button>
                 </div>
               </div>

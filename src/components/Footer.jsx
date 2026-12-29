@@ -3,7 +3,6 @@ import {
   MapPin,
   MessageCircle,
   Phone,
-  SlidersHorizontal,
 } from 'lucide-react';
 import BrandLogo from './BrandLogo';
 import { useLanguage } from '../context/useLanguage';
@@ -36,8 +35,8 @@ function SocialIcon({ name }) {
   );
 }
 
-export default function Footer({ onOpenLegal, onOpenEditor }) {
-  const { lang, t } = useLanguage();
+export default function Footer({ onOpenLegal }) {
+  const { t } = useLanguage();
   const { settings } = useSiteSettings();
 
   const quickLinks = [
@@ -172,14 +171,6 @@ export default function Footer({ onOpenLegal, onOpenEditor }) {
               className="font-medium text-slate-400 underline-offset-4 transition-colors hover:text-white hover:underline"
             >
               {t.footer.terms}
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenEditor('brand')}
-              className="inline-flex items-center gap-1.5 font-semibold text-emerald-400 transition-colors hover:text-emerald-300"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              {lang === 'hi' ? 'एडमिन पैनल (वेबसाइट मैनेज करें)' : 'Admin Panel (Manage Website)'}
             </button>
           </div>
         </div>

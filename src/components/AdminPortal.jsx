@@ -1,11 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import {
+  ArrowLeft,
   Check,
+  Clock,
   Download,
+  Eye,
+  EyeOff,
   Image as ImageIcon,
+  Inbox,
   Layers,
+  Lock,
+  LogOut,
+  Mail,
   MapPin,
+  MessageCircle,
+  Moon,
   Palette,
+  Phone,
   Plus,
   RotateCcw,
   Save,
@@ -13,17 +24,23 @@ import {
   Sparkles,
   Star,
   Store,
+  Sun,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import aboutPharmacyImg from '../assets/images/about-pharmacy.jpg';
 import heroPharmacyImg from '../assets/images/hero-pharmacy.jpg';
+import BrandLogo from './BrandLogo';
 import { useLanguage } from '../context/useLanguage';
 import { THEME_PRESETS, useSiteSettings } from '../context/useSiteSettings';
 import { useTheme } from '../context/useTheme';
 import { getProductImage } from '../data/imageMap';
+import { buildWhatsAppUrl } from '../data/storeConfig';
 import { processImageFile } from '../utils/imageUtils';
+
+const ADMIN_AUTH_KEY = 'vitalcare_admin_auth_v1';
+const VALID_ADMIN_ID = 'chetanbarfa';
+const VALID_ADMIN_PASS = 'chetan@123';
 
 const IMAGE_KEYS = [
   { value: 'prescription', en: 'Prescription Care', hi: 'प्रिस्क्रिप्शन केयर' },
@@ -35,6 +52,7 @@ const IMAGE_KEYS = [
 ];
 
 const TABS = [
+  { id: 'enquiries', icon: Inbox, en: 'Enquiries', hi: 'पूछताछ' },
   { id: 'brand', icon: Store, en: 'Brand & Logo', hi: 'ब्रांड व लोगो' },
   { id: 'theme', icon: Palette, en: 'Theme & Colors', hi: 'थीम व रंग' },
   { id: 'photos', icon: ImageIcon, en: 'Photos', hi: 'फ़ोटो' },
@@ -45,69 +63,79 @@ const TABS = [
 ];
 
 const inputCls =
-  'mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white';
+  'mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white';
 const labelCls = 'flex flex-col text-xs font-semibold text-slate-700 dark:text-slate-300';
 
-export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
+function checkStoredSession() {
+  try {
+    return window.sessionStorage.getItem(ADMIN_AUTH_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export default function AdminPortal({ onExitAdmin }) {
   const { lang, setLang } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
   const {
     settings,
+    enquiries,
     storageWarning,
     updateSettings,
     resetAllSettings,
     exportConfigJson,
     importConfigJson,
+    updateEnquiryStatus,
+    deleteEnquiry,
+    clearEnquiries,
   } = useSiteSettings();
 
   const isHi = lang === 'hi';
-  const dialogRef = useRef(null);
-  const [activeTab, setActiveTab] = useState(
-    TABS.some((tab) => tab.id === initialTab) ? initialTab : 'brand',
-  );
+  const [isAuthenticated, setIsAuthenticated] = useState(checkStoredSession);
+  const [loginId, setLoginId] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState('');
+
+  const [activeTab, setActiveTab] = useState('enquiries');
   const [draft, setDraft] = useState(() => structuredClone(settings));
   const [statusMsg, setStatusMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (!dialog.open) dialog.showModal();
-  }, []);
+  const newEnquiryCount = enquiries.filter((e) => e.status === 'new').length;
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-
-    const handleClose = () => {
-      dialog.returnValue = '';
-      onClose();
-    };
-
-    let pressedOutside = false;
-    const isOutside = (e) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    const onPointerDown = (e) => {
-      pressedOutside = isOutside(e);
-    };
-    const onPointerUp = (e) => {
-      if (!('closedBy' in HTMLDialogElement.prototype) && pressedOutside && isOutside(e)) {
-        dialog.close();
+  const handleLoginSubmit = (e) => {
+    e.preventDefault();
+    if (loginId.trim() === VALID_ADMIN_ID && loginPassword === VALID_ADMIN_PASS) {
+      setIsAuthenticated(true);
+      setLoginError('');
+      setDraft(structuredClone(settings));
+      try {
+        window.sessionStorage.setItem(ADMIN_AUTH_KEY, '1');
+      } catch {
+        // Ignore storage error
       }
-    };
+    } else {
+      setLoginError(
+        isHi
+          ? 'गलत एडमिन आईडी या पासवर्ड। कृपया पुनः प्रयास करें।'
+          : 'Invalid Admin ID or Password. Please try again.',
+      );
+    }
+  };
 
-    dialog.addEventListener('close', handleClose);
-    dialog.addEventListener('pointerdown', onPointerDown);
-    dialog.addEventListener('pointerup', onPointerUp);
-    return () => {
-      dialog.removeEventListener('close', handleClose);
-      dialog.removeEventListener('pointerdown', onPointerDown);
-      dialog.removeEventListener('pointerup', onPointerUp);
-    };
-  }, [onClose]);
+  const handleLogout = () => {
+    setIsAuthenticated(false);
+    setLoginId('');
+    setLoginPassword('');
+    setLoginError('');
+    try {
+      window.sessionStorage.removeItem(ADMIN_AUTH_KEY);
+    } catch {
+      // Ignore storage error
+    }
+  };
 
   const setBrandField = (field, value) => {
     setDraft((prev) => ({
@@ -143,7 +171,11 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
     try {
       const dataUrl = await processImageFile(file, resizeOpts);
       onSuccess(dataUrl);
-      setStatusMsg(isHi ? 'फ़ोटो तैयार है — सहेजने के लिए "Save & Apply" दबाएँ।' : 'Photo ready — click "Save & Apply" to publish.');
+      setStatusMsg(
+        isHi
+          ? 'फ़ोटो तैयार है — सहेजने के लिए "Save & Apply Live" दबाएँ।'
+          : 'Photo ready — click "Save & Apply Live" to publish.',
+      );
     } catch (err) {
       setErrorMsg(err.message || 'Image upload failed.');
     }
@@ -152,10 +184,11 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
   const handleSave = () => {
     const ok = updateSettings(draft);
     if (ok) {
-      setStatusMsg(isHi ? 'सभी बदलाव लाइव हो गए हैं!' : 'All changes saved and applied live!');
-      setTimeout(() => {
-        dialogRef.current?.close();
-      }, 350);
+      setStatusMsg(
+        isHi
+          ? 'सभी बदलाव सहेज लिए गए हैं और वेबसाइट पर लाइव हो चुके हैं!'
+          : 'All changes saved and applied live on your website!',
+      );
     }
   };
 
@@ -192,99 +225,426 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
     }
     resetAllSettings();
     setConfirmReset(false);
-    dialogRef.current?.close();
+    setStatusMsg(isHi ? 'सभी सेटिंग्स डिफ़ॉल्ट पर रीसेट हो गई हैं।' : 'All settings reset to defaults.');
   };
 
-  return (
-    <dialog
-      ref={dialogRef}
-      closedby="any"
-      aria-labelledby="admin-panel-title"
-      className="w-[min(96vw,64rem)] rounded-3xl border border-slate-200 bg-white p-0 text-slate-800 shadow-2xl dark:border-slate-700 dark:bg-[#0d1829] dark:text-slate-100"
-    >
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-6 py-4 dark:border-slate-800">
-        <div>
-          <h1
-            id="admin-panel-title"
-            className="font-display text-lg font-bold text-slate-900 dark:text-white sm:text-xl"
+  // ==================== LOGIN SCREEN ====================
+  if (!isAuthenticated) {
+    return (
+      <div className="relative flex min-h-screen flex-col justify-between bg-gradient-to-br from-sky-50 via-white to-emerald-50 px-4 py-8 transition-colors duration-300 dark:from-[#060f1d] dark:via-[#07101d] dark:to-[#071a22]">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between">
+          <button
+            type="button"
+            onClick={onExitAdmin}
+            className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            {isHi ? 'मेडिकल स्टोर एडमिन पैनल' : 'Medical Store Admin Panel'}
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {isHi
-              ? 'नाम, लोगो, फ़ोटो, थीम रंग, संपर्क, उत्पाद, सेवाएँ और ऑफ़र एक जगह से बदलें।'
-              : 'Manage store name, logo, photos, theme colors, contact, products, services & offers.'}
-          </p>
-        </div>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            {isHi ? 'वेबसाइट पर वापस जाएँ' : 'Back to Storefront'}
+          </button>
 
-        <button
-          type="button"
-          onClick={() => dialogRef.current?.close()}
-          aria-label={isHi ? 'एडमिन पैनल बंद करें' : 'Close Admin Panel'}
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Single-row horizontally scrollable Tablist (Modern Web Guidance) */}
-      <div
-        role="tablist"
-        aria-label={isHi ? 'एडमिन पैनल अनुभाग' : 'Admin panel sections'}
-        className="flex overflow-x-auto border-b border-slate-200 bg-slate-50/70 px-4 dark:border-slate-800 dark:bg-slate-900/60"
-      >
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          const selected = activeTab === tab.id;
-          return (
+          <div className="flex items-center gap-2">
+            <div className="inline-flex items-center rounded-full border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  lang === 'en'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('hi')}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  lang === 'hi'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                हिन्दी
+              </button>
+            </div>
             <button
-              key={tab.id}
               type="button"
-              role="tab"
-              id={`admin-tab-${tab.id}`}
-              aria-selected={selected}
-              onClick={() => {
-                setActiveTab(tab.id);
-                setConfirmReset(false);
-              }}
-              className={`relative flex flex-none items-center gap-2 px-4 py-3.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-sky-500 sm:text-sm ${
-                selected
-                  ? 'brand-primary-text border-b-[3px] border-current'
-                  : 'border-b-[3px] border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
+              onClick={toggleTheme}
+              aria-label="Toggle color theme"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-amber-300"
             >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              <span>{isHi ? tab.hi : tab.en}</span>
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
-          );
-        })}
-      </div>
-
-      {/* Status / Warning Banners */}
-      {(statusMsg || errorMsg || storageWarning) && (
-        <div className="space-y-1 border-b border-slate-100 px-6 py-2.5 text-xs dark:border-slate-800">
-          {statusMsg && (
-            <p className="flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
-              <Check className="h-4 w-4" aria-hidden="true" />
-              {statusMsg}
-            </p>
-          )}
-          {(errorMsg || storageWarning) && (
-            <p className="flex items-center gap-1.5 font-semibold text-rose-600 dark:text-rose-400">
-              <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-              {errorMsg || storageWarning}
-            </p>
-          )}
+          </div>
         </div>
-      )}
 
-      {/* Tab Panels */}
-      <div className="max-h-[60vh] overflow-y-auto px-6 py-6">
+        <main className="mx-auto my-8 w-full max-w-md">
+          <div className="premium-card-ring rounded-3xl border border-slate-200/90 bg-white p-8 dark:border-slate-800 dark:bg-[#0d1829]">
+            <div className="flex flex-col items-center text-center">
+              <BrandLogo />
+              <span className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                {isHi ? 'सुरक्षित एडमिन लॉगिन' : 'Protected Admin Portal'}
+              </span>
+              <h1 className="mt-3 font-display text-2xl font-bold text-slate-900 dark:text-white">
+                {isHi ? 'एडमिन पैनल लॉगिन' : 'Admin Panel Sign In'}
+              </h1>
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                {isHi
+                  ? 'वेबसाइट सेटिंग्स और ग्राहक पूछताछ देखने के लिए अपनी आईडी और पासवर्ड दर्ज करें।'
+                  : 'Enter your Admin ID and password to manage website content and customer enquiries.'}
+              </p>
+            </div>
+
+            {loginError && (
+              <div
+                role="alert"
+                className="mt-5 flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-300"
+              >
+                <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{loginError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+              <label className={labelCls}>
+                {isHi ? 'एडमिन आईडी (Admin ID)' : 'Admin ID'}
+                <input
+                  type="text"
+                  required
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={loginId}
+                  onChange={(e) => {
+                    setLoginId(e.target.value);
+                    setLoginError('');
+                  }}
+                  placeholder={isHi ? 'अपनी एडमिन आईडी डालें' : 'Enter your Admin ID'}
+                  className={inputCls}
+                />
+              </label>
+
+              <label className={labelCls}>
+                {isHi ? 'पासवर्ड (Password)' : 'Password'}
+                <div className="relative mt-1">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={loginPassword}
+                    onChange={(e) => {
+                      setLoginPassword(e.target.value);
+                      setLoginError('');
+                    }}
+                    placeholder={isHi ? 'पासवर्ड डालें' : 'Enter password'}
+                    className="w-full rounded-xl border border-slate-300 bg-white py-2.5 pr-11 pl-3.5 text-sm font-normal text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-lg p-1.5 text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </label>
+
+              <button
+                type="submit"
+                className="brand-gradient-bg mt-2 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white shadow-md transition-opacity hover:opacity-95"
+              >
+                <Lock className="h-4 w-4" aria-hidden="true" />
+                {isHi ? 'लॉगिन करें' : 'Sign In to Admin Panel'}
+              </button>
+            </form>
+          </div>
+        </main>
+
+        <p className="text-center text-xs text-slate-400">
+          {isHi ? 'स्टोर ओनर प्राइवेट डैशबोर्ड' : 'Store Owner Private Management Portal'}
+        </p>
+      </div>
+    );
+  }
+
+  // ==================== AUTHENTICATED ADMIN DASHBOARD ====================
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-800 transition-colors duration-300 dark:bg-[#07101d] dark:text-slate-100">
+      {/* Top Admin Header */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-xl dark:border-slate-800 dark:bg-[#0b1628]/95">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-3">
+            <BrandLogo size="sm" />
+            <span className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-300 sm:inline-flex">
+              {isHi ? 'एडमिन पैनल' : 'Admin Dashboard'}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Lang toggle */}
+            <div className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  lang === 'en'
+                    ? 'bg-white text-emerald-700 shadow-xs dark:bg-slate-900 dark:text-emerald-400'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('hi')}
+                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  lang === 'hi'
+                    ? 'bg-white text-emerald-700 shadow-xs dark:bg-slate-900 dark:text-emerald-400'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                हिन्दी
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300"
+            >
+              {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            </button>
+
+            <button
+              type="button"
+              onClick={onExitAdmin}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              {isHi ? 'वेबसाइट देखें' : 'View Website'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-300"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              {isHi ? 'लॉगआउट' : 'Logout'}
+            </button>
+          </div>
+        </div>
+
+        {/* Horizontally scrollable Tablist */}
+        <div className="border-t border-slate-100 bg-slate-50/80 dark:border-slate-800/80 dark:bg-slate-900/50">
+          <div
+            role="tablist"
+            aria-label={isHi ? 'एडमिन पैनल अनुभाग' : 'Admin panel sections'}
+            className="mx-auto flex max-w-7xl overflow-x-auto px-4 sm:px-6"
+          >
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              const selected = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  id={`admin-tab-${tab.id}`}
+                  aria-selected={selected}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setConfirmReset(false);
+                  }}
+                  className={`relative flex flex-none items-center gap-2 px-4 py-3.5 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-sky-500 sm:text-sm ${
+                    selected
+                      ? 'brand-primary-text border-b-[3px] border-current'
+                      : 'border-b-[3px] border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <span>{isHi ? tab.hi : tab.en}</span>
+                  {tab.id === 'enquiries' && newEnquiryCount > 0 && (
+                    <span className="brand-primary-bg inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold text-white">
+                      {newEnquiryCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+        {(statusMsg || errorMsg || storageWarning) && (
+          <div className="mb-6 space-y-2 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-xs shadow-xs dark:border-slate-800 dark:bg-[#0d1829]">
+            {statusMsg && (
+              <p className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-400">
+                <Check className="h-4 w-4" aria-hidden="true" />
+                {statusMsg}
+              </p>
+            )}
+            {(errorMsg || storageWarning) && (
+              <p className="flex items-center gap-2 font-semibold text-rose-600 dark:text-rose-400">
+                <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                {errorMsg || storageWarning}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* TAB 0: ENQUIRIES */}
+        {activeTab === 'enquiries' && (
+          <div role="tabpanel" aria-labelledby="admin-tab-enquiries" className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
+              <div>
+                <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
+                  {isHi
+                    ? `ग्राहक पूछताछ (Enquiries — कुल ${enquiries.length})`
+                    : `Customer Enquiries (${enquiries.length} Total)`}
+                </h2>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  {isHi
+                    ? 'Contact Us फ़ॉर्म से सबमिट होने वाली पूछताछ यहाँ दिखाई देती हैं (इस ब्राउज़र में सुरक्षित)।'
+                    : 'Enquiries submitted through the Contact form appear here (stored in this browser).'}
+                </p>
+              </div>
+              {enquiries.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearEnquiries}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isHi ? 'सभी हटाएँ' : 'Clear All'}
+                </button>
+              )}
+            </div>
+
+            {enquiries.length === 0 ? (
+              <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-[#0d1829]">
+                <Inbox className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" aria-hidden="true" />
+                <p className="mt-3 font-display text-base font-semibold text-slate-800 dark:text-white">
+                  {isHi ? 'अभी कोई पूछताछ नहीं आई है' : 'No enquiries yet'}
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {isHi
+                    ? 'जब कोई ग्राहक Contact फ़ॉर्म भरेगा, तो उसका नाम, नंबर, विषय और संदेश यहाँ दिखेगा।'
+                    : 'When a visitor submits the Contact Us form, their name, phone, topic, and message will appear here.'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {enquiries.map((item) => {
+                  const dateText = new Date(item.createdAt).toLocaleString();
+                  const replyMsg = `Hello ${item.fullName}, thank you for your enquiry (${item.subject}) at ${settings.brand.brandName || 'our pharmacy'}.`;
+                  const customerDigits = String(item.phone || '').replace(/\D/g, '');
+
+                  return (
+                    <article
+                      key={item.id}
+                      className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-[#0d1829]"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="font-display text-base font-bold text-slate-900 dark:text-white">
+                              {item.fullName}
+                            </h3>
+                            <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:bg-sky-950/60 dark:text-sky-300">
+                              {item.subject}
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                item.status === 'new'
+                                  ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                  : item.status === 'contacted'
+                                    ? 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                              }`}
+                            >
+                              {item.status.toUpperCase()}
+                            </span>
+                          </div>
+                          <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{dateText}</span>
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label="Update enquiry status"
+                            value={item.status}
+                            onChange={(e) => updateEnquiryStatus(item.id, e.target.value)}
+                            className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                          >
+                            <option value="new">{isHi ? 'नया (New)' : 'New'}</option>
+                            <option value="contacted">{isHi ? 'संपर्क किया (Contacted)' : 'Contacted'}</option>
+                            <option value="resolved">{isHi ? 'पूर्ण (Resolved)' : 'Resolved'}</option>
+                          </select>
+
+                          <button
+                            type="button"
+                            onClick={() => deleteEnquiry(item.id)}
+                            aria-label="Delete enquiry"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="mt-3 rounded-xl bg-slate-50 p-3.5 text-sm leading-relaxed text-slate-700 dark:bg-slate-900/70 dark:text-slate-200">
+                        {item.message}
+                      </p>
+
+                      <div className="mt-4 flex flex-wrap items-center gap-3 text-xs">
+                        <a
+                          href={`tel:${item.phone.replace(/[^+\d]/g, '')}`}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                        >
+                          <Phone className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                          {item.phone}
+                        </a>
+                        {item.email && (
+                          <a
+                            href={`mailto:${item.email}`}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200"
+                          >
+                            <Mail className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                            {item.email}
+                          </a>
+                        )}
+                        {customerDigits.length >= 7 && (
+                          <a
+                            href={buildWhatsAppUrl(replyMsg, customerDigits)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="brand-primary-bg inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-semibold text-white hover:opacity-90"
+                          >
+                            <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            {isHi ? 'ग्राहक को WhatsApp पर जवाब दें' : 'Reply on WhatsApp'}
+                          </a>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* TAB 1: BRAND & LOGO */}
         {activeTab === 'brand' && (
           <div role="tabpanel" aria-labelledby="admin-tab-brand" className="space-y-6">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isHi ? 'मेडिकल स्टोर का नाम और लोगो' : 'Medical Store Name & Logo'}
               </h2>
@@ -321,10 +681,9 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                 </label>
               </div>
 
-              {/* Logo Upload / URL */}
-              <div className="mt-5 grid items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-950 sm:grid-cols-12">
+              <div className="mt-5 grid items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-900/60 sm:grid-cols-12">
                 <div className="flex items-center gap-3 sm:col-span-4">
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-900">
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-950">
                     {draft.brand.logoUrl ? (
                       <img
                         src={draft.brand.logoUrl}
@@ -333,7 +692,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                       />
                     ) : (
                       <span
-                        className="flex h-full w-full items-center justify-center text-white"
+                        className="flex h-full w-full items-center justify-center text-xl font-bold text-white"
                         style={{
                           backgroundImage: `linear-gradient(135deg, ${draft.theme.primaryColor}, ${draft.theme.secondaryColor})`,
                         }}
@@ -374,7 +733,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                     placeholder={isHi ? 'या लोगो इमेज URL पेस्ट करें...' : 'Or paste logo image URL...'}
                     value={draft.brand.logoUrl}
                     onChange={(e) => setBrandField('logoUrl', e.target.value)}
-                    className="min-w-[180px] flex-1 rounded-full border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                    className="min-w-[180px] flex-1 rounded-full border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   />
                   {draft.brand.logoUrl && (
                     <button
@@ -389,10 +748,9 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               </div>
             </div>
 
-            {/* Hero Copy Overrides */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                {isHi ? 'हीरो सेक्शन टेक्स्ट (खाली छोड़ने पर डिफ़ॉल्ट रहेगा)' : 'Hero Section Text (Leave blank for bilingual default)'}
+                {isHi ? 'हीरो सेक्शन टेक्स्ट' : 'Hero Section Text'}
               </h2>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <label className={labelCls}>
@@ -443,8 +801,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               </div>
             </div>
 
-            {/* About Copy Overrides */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isHi ? 'हमारे बारे में (About Us) टेक्स्ट' : 'About Us Section Text'}
               </h2>
@@ -511,7 +868,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
         {/* TAB 2: THEME & COLORS */}
         {activeTab === 'theme' && (
           <div role="tabpanel" aria-labelledby="admin-tab-theme" className="space-y-6">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-5 dark:border-slate-800 dark:bg-slate-900/50">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isHi ? 'प्रीमियम कलर थीम चुनें' : 'Select Luxury Color Preset'}
               </h2>
@@ -527,8 +884,8 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                       onClick={() => setThemeColors(preset.primary, preset.secondary, preset.id)}
                       className={`flex items-center justify-between rounded-2xl border p-3.5 text-left transition-all ${
                         active
-                          ? 'border-sky-500 bg-white ring-2 ring-sky-500/30 dark:bg-slate-950'
-                          : 'border-slate-200 bg-white hover:border-slate-300 dark:border-slate-700 dark:bg-slate-950/70'
+                          ? 'border-sky-500 bg-sky-50/40 ring-2 ring-sky-500/30 dark:bg-slate-950'
+                          : 'border-slate-200 bg-slate-50/60 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-950/70'
                       }`}
                     >
                       <div>
@@ -554,9 +911,8 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                 })}
               </div>
 
-              {/* Custom Color Pickers */}
               <div className="mt-6 grid gap-4 border-t border-slate-200 pt-5 dark:border-slate-800 sm:grid-cols-2">
-                <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-950">
+                <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-700 dark:bg-slate-950">
                   <div>
                     <span className="block text-xs font-bold text-slate-800 dark:text-white">
                       {isHi ? 'प्राइमरी ब्रांड रंग' : 'Primary Brand Color'}
@@ -573,7 +929,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                   />
                 </label>
 
-                <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-700 dark:bg-slate-950">
+                <label className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 dark:border-slate-700 dark:bg-slate-950">
                   <div>
                     <span className="block text-xs font-bold text-slate-800 dark:text-white">
                       {isHi ? 'सेकेंडरी एक्सेंट रंग' : 'Secondary Accent Color'}
@@ -590,85 +946,11 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                   />
                 </label>
               </div>
-
-              {/* Live Gradient Preview */}
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-950">
-                <div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
-                    {isHi ? 'लाइव बटन और ग्रेडिएंट प्रीव्यू' : 'Live Button & Gradient Preview'}
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    {isHi ? 'सेव करने पर पूरी वेबसाइट में लागू होगा' : 'Applies across buttons, logo, headings & progress bar'}
-                  </p>
-                </div>
-                <span
-                  className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-xs font-semibold text-white shadow-md"
-                  style={{
-                    backgroundImage: `linear-gradient(135deg, ${draft.theme.primaryColor}, ${draft.theme.secondaryColor})`,
-                  }}
-                >
-                  {draft.brand.brandName || 'VitalCare'} CTA Preview
-                </span>
-              </div>
-            </div>
-
-            {/* Mode & Language Controls inside Admin */}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
-                <div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
-                    {isHi ? 'डार्क / लाइट मोड' : 'Dark / Light Mode'}
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    {isDark ? (isHi ? 'अभी डार्क मोड है' : 'Currently Dark') : isHi ? 'अभी लाइट मोड है' : 'Currently Light'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={toggleTheme}
-                  className="rounded-full border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                >
-                  {isDark ? (isHi ? 'लाइट करें' : 'Switch Light') : isHi ? 'डार्क करें' : 'Switch Dark'}
-                </button>
-              </div>
-
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
-                <div>
-                  <p className="text-xs font-bold text-slate-900 dark:text-white">
-                    {isHi ? 'वेबसाइट भाषा' : 'Website Language'}
-                  </p>
-                  <p className="text-[11px] text-slate-500">English / हिन्दी</p>
-                </div>
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setLang('en')}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                      lang === 'en'
-                        ? 'bg-slate-900 text-white dark:bg-emerald-500 dark:text-slate-950'
-                        : 'border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-                    }`}
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setLang('hi')}
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
-                      lang === 'hi'
-                        ? 'bg-slate-900 text-white dark:bg-emerald-500 dark:text-slate-950'
-                        : 'border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-                    }`}
-                  >
-                    हिन्दी
-                  </button>
-                </div>
-              </div>
             </div>
           </div>
         )}
 
-        {/* TAB 3: PHOTOS & MEDIA */}
+        {/* TAB 3: PHOTOS */}
         {activeTab === 'photos' && (
           <div role="tabpanel" aria-labelledby="admin-tab-photos" className="space-y-6">
             {[
@@ -685,9 +967,9 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
             ].map((slot) => (
               <div
                 key={slot.key}
-                className="grid items-center gap-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50 sm:grid-cols-12"
+                className="grid items-center gap-5 rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0d1829] sm:grid-cols-12"
               >
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-700 sm:col-span-4">
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 dark:border-slate-700 sm:col-span-4">
                   <img
                     src={draft.media[slot.key] || slot.fallback}
                     alt={slot.title}
@@ -736,24 +1018,19 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                 </div>
               </div>
             ))}
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {isHi
-                ? 'टिप: प्रत्येक प्रोडक्ट की अलग फ़ोटो आप "Products" टैब में जाकर अपलोड कर सकते हैं।'
-                : 'Tip: You can also upload custom photos for each individual product inside the Products tab.'}
-            </p>
           </div>
         )}
 
         {/* TAB 4: CONTACT & HOURS */}
         {activeTab === 'contact' && (
           <div role="tabpanel" aria-labelledby="admin-tab-contact" className="space-y-6">
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isHi ? 'WhatsApp, फ़ोन, ईमेल और पता' : 'WhatsApp, Phone, Email & Address'}
               </h2>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <label className={labelCls}>
-                  {isHi ? 'WhatsApp नंबर (कंट्री कोड सहित, बिना +)' : 'WhatsApp Number (digits only, with country code)'}
+                  {isHi ? 'WhatsApp नंबर (बिना +)' : 'WhatsApp Number (digits only)'}
                   <input
                     type="text"
                     value={draft.contact.whatsappBusinessNumber}
@@ -780,7 +1057,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                   />
                 </label>
                 <label className={labelCls}>
-                  {isHi ? 'Google Maps सर्च क्वेरी (मैप पिन के लिए)' : 'Google Maps Embed Query'}
+                  {isHi ? 'Google Maps सर्च क्वेरी' : 'Google Maps Embed Query'}
                   <input
                     type="text"
                     value={draft.contact.embedQuery}
@@ -827,10 +1104,9 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               </div>
             </div>
 
-            {/* Opening Hours */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                {isHi ? 'दुकान खुलने का समय (Opening Hours)' : 'Opening Hours'}
+                {isHi ? 'दुकान खुलने का समय' : 'Opening Hours'}
               </h2>
               <div className="mt-3 space-y-2.5">
                 {draft.contact.hours.map((row, idx) => (
@@ -862,8 +1138,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               </div>
             </div>
 
-            {/* Social Media Links */}
-            <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-900/50">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isHi ? 'सोशल मीडिया लिंक' : 'Social Media Links'}
               </h2>
@@ -891,7 +1166,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
           </div>
         )}
 
-        {/* TAB 5: PRODUCTS (WITH CUSTOM PHOTO UPLOAD) */}
+        {/* TAB 5: PRODUCTS */}
         {activeTab === 'products' && (
           <div role="tabpanel" aria-labelledby="admin-tab-products" className="space-y-5">
             {draft.products.map((product, idx) => {
@@ -899,7 +1174,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               return (
                 <div
                   key={product.id}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/60"
+                  className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0d1829]"
                 >
                   <div className="mb-3 flex items-center justify-between">
                     <span className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
@@ -914,7 +1189,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                             products: prev.products.filter((_, i) => i !== idx),
                           }))
                         }
-                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                        className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:text-rose-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         {isHi ? 'हटाएँ' : 'Remove'}
@@ -922,8 +1197,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
                     )}
                   </div>
 
-                  {/* Product Photo Uploader */}
-                  <div className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-950">
+                  <div className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-900/60">
                     <img
                       src={previewSrc}
                       alt={product.name}
@@ -1095,8 +1369,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
         {/* TAB 6: SERVICES & OFFERS */}
         {activeTab === 'offers' && (
           <div role="tabpanel" aria-labelledby="admin-tab-offers" className="space-y-6">
-            {/* Banner */}
-            <div className="rounded-2xl border border-sky-200 bg-sky-50/40 p-4 dark:border-sky-500/30 dark:bg-sky-950/30">
+            <div className="rounded-2xl border border-sky-200 bg-white p-5 dark:border-sky-500/30 dark:bg-[#0d1829]">
               <h2 className="mb-3 text-xs font-bold tracking-wide text-sky-800 uppercase dark:text-sky-300">
                 {isHi ? 'मुख्य प्रमोशनल बैनर' : 'Main Promotional Banner'}
               </h2>
@@ -1172,7 +1445,6 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               </div>
             </div>
 
-            {/* Campaigns */}
             <div className="space-y-4">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isHi ? 'ऑफ़र अभियान कार्ड्स' : 'Promotional Campaign Cards'}
@@ -1180,7 +1452,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               {draft.offers.campaigns.map((camp, idx) => (
                 <div
                   key={camp.id}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/60"
+                  className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0d1829]"
                 >
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className={labelCls}>
@@ -1264,7 +1536,6 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               ))}
             </div>
 
-            {/* Services Editor */}
             <div className="space-y-4">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isHi ? 'स्टोर सेवाएँ (Services)' : 'Pharmacy Services'}
@@ -1272,7 +1543,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               {draft.services.map((srv, idx) => (
                 <div
                   key={srv.id}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/60"
+                  className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0d1829]"
                 >
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className={labelCls}>
@@ -1333,8 +1604,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
         {/* TAB 7: REVIEWS & BACKUP */}
         {activeTab === 'backup' && (
           <div role="tabpanel" aria-labelledby="admin-tab-backup" className="space-y-6">
-            {/* JSON Backup / Import */}
-            <div className="rounded-2xl border border-sky-200 bg-sky-50/40 p-4 dark:border-sky-500/30 dark:bg-sky-950/30">
+            <div className="rounded-2xl border border-sky-200 bg-white p-5 dark:border-sky-500/30 dark:bg-[#0d1829]">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isHi ? 'वेबसाइट बैकअप (Export / Import JSON)' : 'Website Config Backup (Export / Import JSON)'}
               </h2>
@@ -1365,7 +1635,6 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               </div>
             </div>
 
-            {/* Testimonials Manager */}
             <div className="space-y-4">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
                 {isHi ? 'ग्राहक समीक्षाएँ (Testimonials)' : 'Customer Reviews & Testimonials'}
@@ -1373,7 +1642,7 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
               {draft.testimonials.map((rev, idx) => (
                 <div
                   key={rev.id}
-                  className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/60"
+                  className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-[#0d1829]"
                 >
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -1511,47 +1780,40 @@ export default function AdminPanelDialog({ initialTab = 'brand', onClose }) {
             </div>
           </div>
         )}
-      </div>
 
-      {/* Footer Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 px-6 py-4 dark:border-slate-800">
-        <button
-          type="button"
-          onClick={handleResetAll}
-          className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
-            confirmReset
-              ? 'border-rose-500 bg-rose-600 text-white hover:bg-rose-700'
-              : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
-          }`}
-        >
-          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          {confirmReset
-            ? isHi
-              ? 'पक्का? फिर क्लिक करें'
-              : 'Confirm Reset All?'
-            : isHi
-              ? 'सब कुछ डिफ़ॉल्ट पर रीसेट करें'
-              : 'Reset All to Defaults'}
-        </button>
+        {/* Sticky Save Bar at Bottom (shown on content tabs) */}
+        {activeTab !== 'enquiries' && (
+          <div className="sticky bottom-4 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-[#0d1829]/95">
+            <button
+              type="button"
+              onClick={handleResetAll}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
+                confirmReset
+                  ? 'border-rose-500 bg-rose-600 text-white hover:bg-rose-700'
+                  : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
+              }`}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              {confirmReset
+                ? isHi
+                  ? 'पक्का? फिर क्लिक करें'
+                  : 'Confirm Reset All?'
+                : isHi
+                  ? 'डिफ़ॉल्ट पर रीसेट करें'
+                  : 'Reset All to Defaults'}
+            </button>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => dialogRef.current?.close()}
-            className="inline-flex min-h-[44px] items-center rounded-full border border-slate-200 px-5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            {isHi ? 'रद्द करें' : 'Cancel'}
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="brand-gradient-bg inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-95"
-          >
-            <Save className="h-4 w-4" aria-hidden="true" />
-            {isHi ? 'सेव करें और लाइव देखें' : 'Save & Apply Live'}
-          </button>
-        </div>
-      </div>
-    </dialog>
+            <button
+              type="button"
+              onClick={handleSave}
+              className="brand-gradient-bg inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2 text-xs font-semibold text-white shadow-md transition-opacity hover:opacity-95"
+            >
+              <Save className="h-4 w-4" aria-hidden="true" />
+              {isHi ? 'सेव करें और लाइव लागू करें' : 'Save & Apply Live'}
+            </button>
+          </div>
+        )}
+      </main>
+    </div>
   );
 }

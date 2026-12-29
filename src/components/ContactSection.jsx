@@ -25,7 +25,7 @@ const INITIAL_FORM = {
 
 export default function ContactSection() {
   const { t } = useLanguage();
-  const { settings } = useSiteSettings();
+  const { settings, addEnquiry } = useSiteSettings();
   const [form, setForm] = useState(INITIAL_FORM);
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
@@ -130,9 +130,17 @@ export default function ContactSection() {
       return;
     }
 
+    const selectedSubject = t.contact.subjects[form.subjectIdx] || t.contact.subjects[0];
+    addEnquiry({
+      fullName: form.fullName,
+      phone: form.phone,
+      email: form.email,
+      subject: selectedSubject,
+      message: form.message,
+    });
     setSubmittedData({
       ...form,
-      subject: t.contact.subjects[form.subjectIdx] || t.contact.subjects[0],
+      subject: selectedSubject,
     });
     setLiveStatus(t.contact.livePrepared);
     setForm(INITIAL_FORM);

@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { CalendarHeart, Gift, MessageCircle, Settings2, Sparkles } from 'lucide-react';
+import { CalendarHeart, Gift, MessageCircle, Sparkles } from 'lucide-react';
 import { useLanguage } from '../context/useLanguage';
 import { useSiteSettings } from '../context/useSiteSettings';
 import { DEFAULT_OFFERS } from '../data/defaultCatalog';
@@ -30,7 +30,7 @@ function getLocalizedCampaign(campaign, translatedMap) {
   return isUnmodified ? { ...campaign, ...translated } : campaign;
 }
 
-export default function OffersSection({ offers, onOpenEditor }) {
+export default function OffersSection({ offers }) {
   const { t } = useLanguage();
   const { settings } = useSiteSettings();
   const waNumber = settings.contact.whatsappBusinessNumber;
@@ -48,31 +48,20 @@ export default function OffersSection({ offers, onOpenEditor }) {
     >
       <div className="mx-auto max-w-7xl px-4 sm:px-6">
         {/* Section Header */}
-        <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3.5 py-1 text-xs font-semibold tracking-wide text-sky-800 uppercase dark:border-sky-500/30 dark:bg-sky-950/50 dark:text-sky-300">
-              <Gift className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-              {t.offers.badge}
-            </span>
-            <h2
-              id="offers-heading"
-              className="mt-3 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
-            >
-              {t.offers.heading}
-            </h2>
-            <p className="mt-3 text-base text-slate-600 dark:text-slate-300 sm:text-lg">
-              {t.offers.subtitle}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onOpenEditor('offers')}
-            className="inline-flex min-h-[44px] shrink-0 items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-xs transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 focus-visible:outline-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-emerald-500/50 dark:hover:bg-slate-800 lg:self-auto"
+        <div className="max-w-2xl">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3.5 py-1 text-xs font-semibold tracking-wide text-sky-800 uppercase dark:border-sky-500/30 dark:bg-sky-950/50 dark:text-sky-300">
+            <Gift className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+            {t.offers.badge}
+          </span>
+          <h2
+            id="offers-heading"
+            className="mt-3 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
           >
-            <Settings2 className="brand-primary-text h-4 w-4" aria-hidden="true" />
-            {t.offers.editBtn}
-          </button>
+            {t.offers.heading}
+          </h2>
+          <p className="mt-3 text-base text-slate-600 dark:text-slate-300 sm:text-lg">
+            {t.offers.subtitle}
+          </p>
         </div>
 
         {/* Highlight Discount / Seasonal Banner */}

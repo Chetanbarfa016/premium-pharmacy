@@ -23,8 +23,10 @@ A modern, responsive, and accessible pharmacy & healthcare store website built w
 ### Featured Products & Category Filtering
 ![Featured Products & Category Filtering](./docs/screenshots/products-light.png)
 
-### Store Owner Admin Panel (Brand, Logo, Photos, Colors & Content)
-![Store Owner Admin Panel](./docs/screenshots/admin-panel.png)
+### Store Owner Admin Portal (`#/admin` — Protected Login + Enquiries Dashboard)
+![Admin Portal Login Screen](./docs/screenshots/admin-login.png)
+
+![Store Owner Admin Panel & Enquiries](./docs/screenshots/admin-panel.png)
 
 ---
 
@@ -34,7 +36,9 @@ A modern, responsive, and accessible pharmacy & healthcare store website built w
 - **Bilingual English & Hindi (`EN | हिन्दी`)**: Instant language switcher in the header (with `Noto Sans Devanagari` typography) translating navigation, hero, services, default products & seasonal offers, testimonials, contact form validation, and legal/editor dialogs.
 - **WhatsApp Business Integration**: Floating WhatsApp button plus pre-filled context-aware enquiry links across services, product cards, promotional campaigns, and contact form submissions.
 - **Product Search & Category Filtering**: Live search bar and category filter chips for browsing healthcare categories.
-- **Full Medical Store Admin Panel**: Built-in 7-tab Admin Panel (`Brand & Logo`, `Theme & Colors`, `Photos`, `Contact & Hours`, `Products`, `Services & Offers`, `Reviews & Backup`) supporting custom logo/photo uploads, theme color presets + custom color pickers, full website text/service/product/offer/review editing, and JSON config Export/Import.
+- **Hidden Admin Portal (`#/admin` / `?admin`) with Login**: Separate private Admin route (no admin buttons shown on the public storefront) protected by an Admin Login screen before accessing the dashboard.
+- **Customer Enquiries Dashboard**: Contact form submissions are logged in the Admin Panel's **Enquiries** tab with status tracking (`New` / `Contacted` / `Resolved`) and one-click WhatsApp reply.
+- **Full Medical Store Admin Panel**: 8-tab Admin Dashboard (`Enquiries`, `Brand & Logo`, `Theme & Colors`, `Photos`, `Contact & Hours`, `Products`, `Services & Offers`, `Reviews & Backup`) supporting custom logo/photo uploads, theme color presets + custom color pickers, full website text/service/product/offer/review editing, and JSON config Export/Import.
 - **Accessible & Standards-First**: Native `<dialog>` modals with light-dismiss, ARIA live regions for form validation, `prefers-reduced-motion` support, and forced-colors compatibility.
 
 ---
