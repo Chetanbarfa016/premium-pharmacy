@@ -48,8 +48,8 @@ export default function Navbar() {
     <header
       className={`sticky top-0 z-40 w-full transition-all duration-300 ${
         scrolled
-          ? 'glass-panel border-b border-slate-200/80 shadow-sm shadow-slate-900/5 dark:border-slate-800/80 dark:shadow-black/30'
-          : 'border-b border-slate-100 bg-white/95 dark:border-slate-800/70 dark:bg-[#07101d]/90'
+          ? 'border-b border-slate-200/90 bg-white/92 shadow-sm shadow-slate-900/5 backdrop-blur-xl dark:border-slate-800/90 dark:bg-[#07101d]/92 dark:shadow-black/30'
+          : 'border-b border-slate-100 bg-white/95 dark:border-slate-800/70 dark:bg-[#07101d]/95'
       }`}
     >
       {/* Subtle luxury reading progress indicator */}
