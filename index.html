@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" class="scroll-smooth">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem('color-scheme');
+        if (s === 'light' || s === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+        }
+      } catch (e) {}
+    </script>
+    <title>VitalCare Pharmacy — Your Health, Our Priority | Quality Medicines &amp; Healthcare</title>
+    <meta
+      name="description"
+      content="VitalCare Pharmacy is your trusted neighborhood and digital healthcare partner for prescription medicines, OTC essentials, vitamins, personal care, baby care, and home healthcare equipment."
+    />
+    <meta
+      name="keywords"
+      content="pharmacy, medical store, prescription medicines, OTC medicines, vitamins, supplements, baby care, healthcare equipment, home delivery pharmacy"
+    />
+    <meta name="theme-color" content="#059669" />
+    <meta property="og:title" content="VitalCare Pharmacy — Your Health, Our Priority" />
+    <meta
+      property="og:description"
+      content="Your Trusted Partner for Quality Medicines & Healthcare Products. Enquire via WhatsApp or visit our pharmacy today."
+    />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Poppins:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="antialiased selection:bg-emerald-500/20 selection:text-emerald-900 dark:selection:text-emerald-100">
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
