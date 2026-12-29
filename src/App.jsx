@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import AboutUs from './components/AboutUs';
+import AdminPanelDialog from './components/AdminPanelDialog';
 import ContactSection from './components/ContactSection';
 import Footer from './components/Footer';
 import Hero from './components/Hero';
@@ -9,65 +10,29 @@ import Navbar from './components/Navbar';
 import OffersSection from './components/OffersSection';
 import ProductsSection from './components/ProductsSection';
 import ServicesSection from './components/ServicesSection';
-import StoreEditorDialog from './components/StoreEditorDialog';
 import TestimonialsSection from './components/TestimonialsSection';
 import WhatsAppFloat from './components/WhatsAppFloat';
 import WhyChooseUs from './components/WhyChooseUs';
 import { useLanguage } from './context/useLanguage';
-import { DEFAULT_OFFERS, DEFAULT_PRODUCTS } from './data/defaultCatalog';
-
-const PRODUCTS_STORAGE_KEY = 'vitalcare_custom_products_v1';
-const OFFERS_STORAGE_KEY = 'vitalcare_custom_offers_v1';
-
-function loadStoredJson(key, fallback) {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw);
-  } catch {
-    return fallback;
-  }
-}
+import { useSiteSettings } from './context/useSiteSettings';
 
 export default function App() {
   const { t } = useLanguage();
-  const [products, setProducts] = useState(() =>
-    loadStoredJson(PRODUCTS_STORAGE_KEY, DEFAULT_PRODUCTS),
-  );
-  const [offers, setOffers] = useState(() =>
-    loadStoredJson(OFFERS_STORAGE_KEY, DEFAULT_OFFERS),
-  );
+  const { settings } = useSiteSettings();
   const [legalDoc, setLegalDoc] = useState(null);
-  const [editorTab, setEditorTab] = useState(null);
+  const [adminTab, setAdminTab] = useState(null);
 
-  const handleSaveProducts = (nextProducts) => {
-    setProducts(nextProducts);
-    try {
-      window.localStorage.setItem(PRODUCTS_STORAGE_KEY, JSON.stringify(nextProducts));
-    } catch {
-      // Ignore storage quota errors gracefully
+  useEffect(() => {
+    const customFull = [settings.brand.brandName, settings.brand.brandSuffix]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+    if (customFull) {
+      document.title = `${customFull} — ${settings.brand.heroSubtitle || t.hero.subtitle}`;
+    } else if (t?.meta?.title) {
+      document.title = t.meta.title;
     }
-  };
-
-  const handleSaveOffers = (nextOffers) => {
-    setOffers(nextOffers);
-    try {
-      window.localStorage.setItem(OFFERS_STORAGE_KEY, JSON.stringify(nextOffers));
-    } catch {
-      // Ignore storage quota errors gracefully
-    }
-  };
-
-  const handleResetDefaults = () => {
-    setProducts(DEFAULT_PRODUCTS);
-    setOffers(DEFAULT_OFFERS);
-    try {
-      window.localStorage.removeItem(PRODUCTS_STORAGE_KEY);
-      window.localStorage.removeItem(OFFERS_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors gracefully
-    }
-  };
+  }, [settings.brand, t]);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -79,33 +44,37 @@ export default function App() {
           {t.a11y.skipToMain}
         </a>
 
-        <Navbar />
+        <Navbar onOpenAdmin={() => setAdminTab('brand')} />
 
         <main id="main-content">
           <Hero />
           <AboutUs />
           <ServicesSection />
-          <ProductsSection products={products} onOpenEditor={setEditorTab} />
-          <OffersSection offers={offers} onOpenEditor={setEditorTab} />
+          <ProductsSection
+            products={settings.products}
+            onOpenEditor={(tab) => setAdminTab(tab || 'products')}
+          />
+          <OffersSection
+            offers={settings.offers}
+            onOpenEditor={(tab) => setAdminTab(tab || 'offers')}
+          />
           <WhyChooseUs />
           <TestimonialsSection />
           <ContactSection />
         </main>
 
-        <Footer onOpenLegal={setLegalDoc} onOpenEditor={setEditorTab} />
+        <Footer
+          onOpenLegal={setLegalDoc}
+          onOpenEditor={(tab) => setAdminTab(tab || 'brand')}
+        />
         <WhatsAppFloat />
 
         <LegalDialog activeDoc={legalDoc} onClose={() => setLegalDoc(null)} />
-        {editorTab && (
-          <StoreEditorDialog
-            key={editorTab}
-            openTab={editorTab}
-            onClose={() => setEditorTab(null)}
-            products={products}
-            offers={offers}
-            onSaveProducts={handleSaveProducts}
-            onSaveOffers={handleSaveOffers}
-            onResetDefaults={handleResetDefaults}
+        {adminTab && (
+          <AdminPanelDialog
+            key={adminTab}
+            initialTab={adminTab}
+            onClose={() => setAdminTab(null)}
           />
         )}
       </div>

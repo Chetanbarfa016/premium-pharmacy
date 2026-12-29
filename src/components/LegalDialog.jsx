@@ -1,11 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 import { useLanguage } from '../context/useLanguage';
-import { STORE_CONFIG } from '../data/storeConfig';
+import { useSiteSettings } from '../context/useSiteSettings';
 
 export default function LegalDialog({ activeDoc, onClose }) {
   const { lang, t } = useLanguage();
+  const { settings } = useSiteSettings();
   const dialogRef = useRef(null);
+
+  const storeFullName =
+    [settings.brand.brandName, settings.brand.brandSuffix].filter(Boolean).join(' ').trim() ||
+    t.brand.fullName;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -27,7 +32,6 @@ export default function LegalDialog({ activeDoc, onClose }) {
       onClose();
     };
 
-    // Fallback light-dismiss for browsers without native closedby support
     let pressedOutside = false;
     const isOutside = (e) => {
       const r = dialog.getBoundingClientRect();
@@ -63,7 +67,7 @@ export default function LegalDialog({ activeDoc, onClose }) {
     >
       <div className="flex items-center justify-between border-b border-slate-100 px-6 py-5 dark:border-slate-800">
         <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+          <span className="brand-primary-text flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60">
             <ShieldCheck className="h-5 w-5" aria-hidden="true" />
           </span>
           <h1
@@ -87,7 +91,7 @@ export default function LegalDialog({ activeDoc, onClose }) {
         {isPrivacy ? (
           <>
             <p>
-              <strong className="text-slate-900 dark:text-white">{t.brand.fullName}</strong>{' '}
+              <strong className="text-slate-900 dark:text-white">{storeFullName}</strong>{' '}
               {t.legal.privacy.introPrefix}
             </p>
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
@@ -104,12 +108,12 @@ export default function LegalDialog({ activeDoc, onClose }) {
             <p>
               {t.legal.privacy.s3BodyPrefix}{' '}
               <a
-                href={`mailto:${STORE_CONFIG.email}`}
+                href={`mailto:${settings.contact.email}`}
                 className="font-medium text-sky-700 underline dark:text-sky-400"
               >
-                {STORE_CONFIG.email}
+                {settings.contact.email}
               </a>{' '}
-              {t.legal.privacy.s3BodyOr} {STORE_CONFIG.displayPhone}.
+              {t.legal.privacy.s3BodyOr} {settings.contact.displayPhone}.
             </p>
           </>
         ) : (
@@ -117,13 +121,13 @@ export default function LegalDialog({ activeDoc, onClose }) {
             <p>
               {lang === 'hi' ? (
                 <>
-                  <strong className="text-slate-900 dark:text-white">{t.brand.fullName}</strong>{' '}
+                  <strong className="text-slate-900 dark:text-white">{storeFullName}</strong>{' '}
                   {t.legal.terms.introPrefix} {t.legal.terms.introSuffix}
                 </>
               ) : (
                 <>
                   {t.legal.terms.introPrefix}{' '}
-                  <strong className="text-slate-900 dark:text-white">{t.brand.fullName}</strong>.{' '}
+                  <strong className="text-slate-900 dark:text-white">{storeFullName}</strong>.{' '}
                   {t.legal.terms.introSuffix}
                 </>
               )}

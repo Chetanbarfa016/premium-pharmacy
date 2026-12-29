@@ -22,6 +22,10 @@
 }
 
 :root {
+  /* Dynamic Brand Theme Colors (updated live from Admin Panel) */
+  --brand-primary: #059669;
+  --brand-secondary: #0284c7;
+
   /* Raw palette tokens */
   --bg-page-light: #ffffff;
   --bg-page-dark: #07101d;
@@ -183,6 +187,30 @@ dialog::backdrop {
   box-shadow:
     0 1px 2px light-dark(rgba(15, 23, 42, 0.04), rgba(0, 0, 0, 0.35)),
     0 14px 34px -16px light-dark(rgba(15, 41, 66, 0.09), rgba(0, 0, 0, 0.55));
+}
+
+/* Dynamic brand utility helpers controlled by Admin Panel theme picker */
+.brand-gradient-bg {
+  background-image: linear-gradient(135deg, var(--brand-primary), var(--brand-secondary));
+}
+
+.brand-gradient-text {
+  background-image: linear-gradient(135deg, var(--brand-primary), var(--brand-secondary));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.brand-primary-text {
+  color: var(--brand-primary);
+}
+
+.brand-primary-bg {
+  background-color: var(--brand-primary);
+}
+
+.brand-secondary-bg {
+  background-color: var(--brand-secondary);
 }
 
 /* Forced colors support for high-contrast mode */

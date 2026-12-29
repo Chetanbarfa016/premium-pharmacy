@@ -12,6 +12,7 @@ import {
   Send,
 } from 'lucide-react';
 import { useLanguage } from '../context/useLanguage';
+import { useSiteSettings } from '../context/useSiteSettings';
 import { buildWhatsAppUrl, STORE_CONFIG } from '../data/storeConfig';
 
 const INITIAL_FORM = {
@@ -24,6 +25,7 @@ const INITIAL_FORM = {
 
 export default function ContactSection() {
   const { t } = useLanguage();
+  const { settings } = useSiteSettings();
   const [form, setForm] = useState(INITIAL_FORM);
   const [touched, setTouched] = useState({});
   const [errors, setErrors] = useState({});
@@ -34,6 +36,18 @@ export default function ContactSection() {
   const phoneRef = useRef(null);
   const emailRef = useRef(null);
   const messageRef = useRef(null);
+
+  const waNumber = settings.contact.whatsappBusinessNumber;
+  const displayPhone = settings.contact.displayPhone;
+  const emailAddr = settings.contact.email;
+  const storeFullName =
+    [settings.brand.brandName, settings.brand.brandSuffix].filter(Boolean).join(' ').trim() ||
+    t.brand.fullName;
+
+  // Use custom hours if edited from STORE_CONFIG defaults; otherwise show localized hours
+  const hoursUnmodified =
+    JSON.stringify(settings.contact.hours) === JSON.stringify(STORE_CONFIG.hours);
+  const hoursToDisplay = hoursUnmodified ? t.contact.hoursList : settings.contact.hours;
 
   const validateField = (name, value) => {
     const trimmed = String(value || '').trim();
@@ -147,7 +161,7 @@ export default function ContactSection() {
             id="contact-heading"
             className="mt-3 font-display text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl"
           >
-            {t.contact.heading}
+            {settings.brand.brandName ? storeFullName : t.contact.heading}
           </h2>
           <p className="mt-3 text-base text-slate-600 dark:text-slate-300 sm:text-lg">
             {t.contact.subtitle}
@@ -166,7 +180,7 @@ export default function ContactSection() {
             {/* Store Details Card */}
             <div className="premium-card-ring rounded-3xl border border-slate-200/90 bg-gradient-to-br from-slate-50 to-white p-7 dark:border-slate-800 dark:from-[#0d1829] dark:to-[#0a1424]">
               <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white">
-                {t.brand.fullName}
+                {storeFullName}
               </h3>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {t.contact.storeSubtitle}
@@ -174,7 +188,7 @@ export default function ContactSection() {
 
               <dl className="mt-6 space-y-5 text-sm">
                 <div className="flex items-start gap-3.5">
-                  <dt className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                  <dt className="brand-primary-text flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60">
                     <MapPin className="h-5 w-5" aria-hidden="true" />
                     <span className="visually-hidden">{t.contact.addressLabel}</span>
                   </dt>
@@ -183,13 +197,13 @@ export default function ContactSection() {
                       {t.contact.addressLabel}
                     </p>
                     <p className="mt-0.5 text-slate-600 dark:text-slate-300">
-                      {STORE_CONFIG.address.line1}
+                      {settings.contact.addressLine1}
                     </p>
                     <p className="text-slate-600 dark:text-slate-300">
-                      {STORE_CONFIG.address.line2}
+                      {settings.contact.addressLine2}
                     </p>
                     <a
-                      href={STORE_CONFIG.address.directionsUrl}
+                      href={settings.contact.directionsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:text-sky-800 dark:text-sky-400 dark:hover:text-sky-300"
@@ -210,16 +224,16 @@ export default function ContactSection() {
                       {t.contact.phoneLabel}
                     </p>
                     <a
-                      href={`tel:${STORE_CONFIG.displayPhone.replace(/[^+\d]/g, '')}`}
+                      href={`tel:${displayPhone.replace(/[^+\d]/g, '')}`}
                       className="mt-0.5 inline-block font-medium text-slate-700 hover:text-emerald-700 dark:text-slate-200 dark:hover:text-emerald-400"
                     >
-                      {STORE_CONFIG.displayPhone}
+                      {displayPhone}
                     </a>
                   </dd>
                 </div>
 
                 <div className="flex items-start gap-3.5">
-                  <dt className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400">
+                  <dt className="brand-primary-text flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60">
                     <MessageCircle className="h-5 w-5" aria-hidden="true" />
                     <span className="visually-hidden">{t.contact.whatsappLabel}</span>
                   </dt>
@@ -228,10 +242,10 @@ export default function ContactSection() {
                       {t.contact.whatsappLabel}
                     </p>
                     <a
-                      href={buildWhatsAppUrl()}
+                      href={buildWhatsAppUrl(undefined, waNumber)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
+                      className="brand-primary-bg mt-1 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                     >
                       <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
                       {t.contact.chatOnWhatsapp}
@@ -249,10 +263,10 @@ export default function ContactSection() {
                       {t.contact.emailLabel}
                     </p>
                     <a
-                      href={`mailto:${STORE_CONFIG.email}`}
+                      href={`mailto:${emailAddr}`}
                       className="mt-0.5 inline-block break-all font-medium text-slate-700 hover:text-sky-700 dark:text-slate-200 dark:hover:text-sky-400"
                     >
-                      {STORE_CONFIG.email}
+                      {emailAddr}
                     </a>
                   </dd>
                 </div>
@@ -267,7 +281,7 @@ export default function ContactSection() {
                       {t.contact.hoursLabel}
                     </p>
                     <ul className="mt-2 space-y-1.5">
-                      {t.contact.hoursList.map((item) => (
+                      {hoursToDisplay.map((item) => (
                         <li
                           key={item.day}
                           className="flex items-center justify-between gap-4 text-xs sm:text-sm"
@@ -288,7 +302,7 @@ export default function ContactSection() {
             <div className="overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <iframe
                 title={t.contact.mapTitle}
-                src={`https://maps.google.com/maps?q=${STORE_CONFIG.address.embedQuery}&t=&z=14&ie=UTF8&iwloc=&output=embed`}
+                src={`https://maps.google.com/maps?q=${encodeURIComponent(settings.contact.embedQuery)}&t=&z=14&ie=UTF8&iwloc=&output=embed`}
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
                 className="h-64 w-full border-0 dark:opacity-90 dark:brightness-90 dark:contrast-110"
@@ -327,7 +341,7 @@ export default function ContactSection() {
                 >
                   <div className="flex items-start gap-3">
                     <CheckCircle2
-                      className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                      className="brand-primary-text mt-0.5 h-5 w-5 shrink-0"
                       aria-hidden="true"
                     />
                     <div className="flex-1">
@@ -339,10 +353,10 @@ export default function ContactSection() {
                       </p>
                       <div className="mt-4 flex flex-wrap gap-3">
                         <a
-                          href={buildWhatsAppUrl(whatsappSummaryMessage)}
+                          href={buildWhatsAppUrl(whatsappSummaryMessage, waNumber)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-emerald-600 px-5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700"
+                          className="brand-primary-bg inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 py-2 text-xs font-semibold text-white shadow-sm transition-opacity hover:opacity-90"
                         >
                           <MessageCircle className="h-4 w-4" aria-hidden="true" />
                           {t.contact.continueWhatsapp}
@@ -600,19 +614,19 @@ export default function ContactSection() {
                 <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
                   <button
                     type="submit"
-                    className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-full bg-gradient-to-r from-emerald-600 via-teal-600 to-sky-600 px-8 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 transition-all hover:-translate-y-0.5 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+                    className="brand-gradient-bg inline-flex min-h-[50px] items-center justify-center gap-2 rounded-full px-8 py-3 text-sm font-semibold text-white shadow-lg transition-all hover:-translate-y-0.5 hover:opacity-95 hover:shadow-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                   >
                     <Send className="h-4 w-4" aria-hidden="true" />
                     {t.contact.submitBtn}
                   </button>
 
                   <a
-                    href={buildWhatsAppUrl()}
+                    href={buildWhatsAppUrl(undefined, waNumber)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex min-h-[50px] items-center justify-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-6 py-3 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-100 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
                   >
-                    <MessageCircle className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+                    <MessageCircle className="brand-primary-text h-4 w-4" aria-hidden="true" />
                     {t.contact.orWhatsappBtn}
                   </a>
                 </div>

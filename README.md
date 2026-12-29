@@ -23,6 +23,9 @@ A modern, responsive, and accessible pharmacy & healthcare store website built w
 ### Featured Products & Category Filtering
 ![Featured Products & Category Filtering](./docs/screenshots/products-light.png)
 
+### Store Owner Admin Panel (Brand, Logo, Photos, Colors & Content)
+![Store Owner Admin Panel](./docs/screenshots/admin-panel.png)
+
 ---
 
 ## Key Features
@@ -31,7 +34,7 @@ A modern, responsive, and accessible pharmacy & healthcare store website built w
 - **Bilingual English & Hindi (`EN | हिन्दी`)**: Instant language switcher in the header (with `Noto Sans Devanagari` typography) translating navigation, hero, services, default products & seasonal offers, testimonials, contact form validation, and legal/editor dialogs.
 - **WhatsApp Business Integration**: Floating WhatsApp button plus pre-filled context-aware enquiry links across services, product cards, promotional campaigns, and contact form submissions.
 - **Product Search & Category Filtering**: Live search bar and category filter chips for browsing healthcare categories.
-- **Store Owner Content Editor**: Built-in modal accessible from the Products/Offers sections and Footer to customize featured products and promotional campaigns in real time (saved in browser `localStorage`).
+- **Full Medical Store Admin Panel**: Built-in 7-tab Admin Panel (`Brand & Logo`, `Theme & Colors`, `Photos`, `Contact & Hours`, `Products`, `Services & Offers`, `Reviews & Backup`) supporting custom logo/photo uploads, theme color presets + custom color pickers, full website text/service/product/offer/review editing, and JSON config Export/Import.
 - **Accessible & Standards-First**: Native `<dialog>` modals with light-dismiss, ARIA live regions for form validation, `prefers-reduced-motion` support, and forced-colors compatibility.
 
 ---

@@ -61,9 +61,7 @@ export default function WhyChooseUs() {
               >
                 <div
                   className={`flex h-13 w-13 items-center justify-center rounded-2xl text-white shadow-md transition-transform duration-300 group-hover:scale-105 ${
-                    isEven
-                      ? 'bg-gradient-to-br from-emerald-500 to-teal-600 shadow-emerald-600/20'
-                      : 'bg-gradient-to-br from-sky-500 to-blue-600 shadow-sky-600/20'
+                    isEven ? 'brand-primary-bg' : 'brand-secondary-bg'
                   }`}
                 >
                   <Icon className="h-6 w-6" aria-hidden="true" />

@@ -3,10 +3,11 @@ import {
   MapPin,
   MessageCircle,
   Phone,
-  Settings2,
+  SlidersHorizontal,
 } from 'lucide-react';
 import BrandLogo from './BrandLogo';
 import { useLanguage } from '../context/useLanguage';
+import { useSiteSettings } from '../context/useSiteSettings';
 import { buildWhatsAppUrl, STORE_CONFIG } from '../data/storeConfig';
 
 function SocialIcon({ name }) {
@@ -36,7 +37,8 @@ function SocialIcon({ name }) {
 }
 
 export default function Footer({ onOpenLegal, onOpenEditor }) {
-  const { t } = useLanguage();
+  const { lang, t } = useLanguage();
+  const { settings } = useSiteSettings();
 
   const quickLinks = [
     { label: t.nav.links.home, href: '#home' },
@@ -46,6 +48,15 @@ export default function Footer({ onOpenLegal, onOpenEditor }) {
     { label: t.nav.links.offers, href: '#offers' },
     { label: t.nav.links.contact, href: '#contact' },
   ];
+
+  const storeFullName =
+    [settings.brand.brandName, settings.brand.brandSuffix].filter(Boolean).join(' ').trim() ||
+    t.brand.fullName;
+  const fullAddress = [settings.contact.addressLine1, settings.contact.addressLine2]
+    .filter(Boolean)
+    .join(', ');
+  const waNumber = settings.contact.whatsappBusinessNumber;
+  const bioText = settings.contact.footerBio?.trim() || t.footer.bio;
 
   return (
     <footer className="relative overflow-hidden border-t border-slate-800/80 bg-slate-950 text-slate-300 dark:bg-[#040912]">
@@ -62,20 +73,18 @@ export default function Footer({ onOpenLegal, onOpenEditor }) {
         <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-12">
           {/* Brand & Bio */}
           <div className="lg:col-span-4">
-            <a href="#home" aria-label={`${t.brand.fullName} ${t.nav.links.home}`}>
+            <a href="#home" aria-label={`${storeFullName} ${t.nav.links.home}`}>
               <BrandLogo variant="light" />
             </a>
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">
-              {t.footer.bio}
-            </p>
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">{bioText}</p>
             <div className="mt-6 flex items-center gap-3">
-              {STORE_CONFIG.social.map((item) => (
+              {settings.contact.social.map((item) => (
                 <a
                   key={item.name}
                   href={item.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label={`${t.brand.fullName} — ${item.name}`}
+                  aria-label={`${storeFullName} — ${item.name}`}
                   className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-300 transition-colors hover:border-emerald-500/60 hover:bg-emerald-600/20 hover:text-white"
                 >
                   <SocialIcon name={item.name} />
@@ -111,29 +120,29 @@ export default function Footer({ onOpenLegal, onOpenEditor }) {
             <ul className="mt-4 space-y-3 text-sm text-slate-400">
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
-                <span>{STORE_CONFIG.address.full}</span>
+                <span>{fullAddress}</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
                 <a
-                  href={`tel:${STORE_CONFIG.displayPhone.replace(/[^+\d]/g, '')}`}
+                  href={`tel:${settings.contact.displayPhone.replace(/[^+\d]/g, '')}`}
                   className="hover:text-white"
                 >
-                  {STORE_CONFIG.displayPhone}
+                  {settings.contact.displayPhone}
                 </a>
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0 text-sky-400" aria-hidden="true" />
-                <a href={`mailto:${STORE_CONFIG.email}`} className="hover:text-white">
-                  {STORE_CONFIG.email}
+                <a href={`mailto:${settings.contact.email}`} className="hover:text-white">
+                  {settings.contact.email}
                 </a>
               </li>
               <li className="pt-1">
                 <a
-                  href={buildWhatsAppUrl()}
+                  href={buildWhatsAppUrl(undefined, waNumber)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-500"
+                  className="brand-primary-bg inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                 >
                   <MessageCircle className="h-4 w-4" aria-hidden="true" />
                   {t.footer.whatsappDesk}
@@ -143,10 +152,10 @@ export default function Footer({ onOpenLegal, onOpenEditor }) {
           </div>
         </div>
 
-        {/* Bottom Legal & Store Owner Portal Bar */}
+        {/* Bottom Legal & Store Owner Admin Panel Bar */}
         <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-slate-800/90 pt-8 text-xs text-slate-400 sm:flex-row sm:items-center sm:pr-48">
           <p>
-            © {STORE_CONFIG.copyrightYear} {t.brand.fullName}. {t.footer.rights}
+            © {STORE_CONFIG.copyrightYear} {storeFullName}. {t.footer.rights}
           </p>
 
           <div className="flex flex-wrap items-center gap-5">
@@ -166,11 +175,11 @@ export default function Footer({ onOpenLegal, onOpenEditor }) {
             </button>
             <button
               type="button"
-              onClick={() => onOpenEditor('products')}
-              className="inline-flex items-center gap-1.5 font-medium text-emerald-400 transition-colors hover:text-emerald-300"
+              onClick={() => onOpenEditor('brand')}
+              className="inline-flex items-center gap-1.5 font-semibold text-emerald-400 transition-colors hover:text-emerald-300"
             >
-              <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-              {t.footer.storeEditor}
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+              {lang === 'hi' ? 'एडमिन पैनल (वेबसाइट मैनेज करें)' : 'Admin Panel (Manage Website)'}
             </button>
           </div>
         </div>

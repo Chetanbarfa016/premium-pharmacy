@@ -11,6 +11,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useLanguage } from '../context/useLanguage';
+import { useSiteSettings } from '../context/useSiteSettings';
 import { SERVICES } from '../data/services';
 import { buildWhatsAppUrl } from '../data/storeConfig';
 
@@ -29,15 +30,14 @@ const ACCENT_STYLES = {
   emerald: {
     badgeBg:
       'bg-emerald-50 text-emerald-700 border-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-500/30',
-    iconBg: 'bg-gradient-to-br from-emerald-500 to-emerald-600 shadow-emerald-600/20',
+    iconBg: 'brand-primary-bg',
     hoverBorder: 'hover:border-emerald-200 dark:hover:border-emerald-500/40',
-    linkText:
-      'text-emerald-700 group-hover:text-emerald-800 dark:text-emerald-400 dark:group-hover:text-emerald-300',
+    linkText: 'brand-primary-text',
   },
   blue: {
     badgeBg:
       'bg-sky-50 text-sky-700 border-sky-100 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-500/30',
-    iconBg: 'bg-gradient-to-br from-sky-500 to-blue-600 shadow-sky-600/20',
+    iconBg: 'brand-secondary-bg',
     hoverBorder: 'hover:border-sky-200 dark:hover:border-sky-500/40',
     linkText:
       'text-sky-700 group-hover:text-sky-800 dark:text-sky-400 dark:group-hover:text-sky-300',
@@ -45,15 +45,29 @@ const ACCENT_STYLES = {
   teal: {
     badgeBg:
       'bg-teal-50 text-teal-700 border-teal-100 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-500/30',
-    iconBg: 'bg-gradient-to-br from-teal-500 to-emerald-600 shadow-teal-600/20',
+    iconBg: 'brand-gradient-bg',
     hoverBorder: 'hover:border-teal-200 dark:hover:border-teal-500/40',
-    linkText:
-      'text-teal-700 group-hover:text-teal-800 dark:text-teal-400 dark:group-hover:text-teal-300',
+    linkText: 'brand-primary-text',
   },
 };
 
+function getLocalizedService(service, translatedMap) {
+  const baseDef = SERVICES.find((s) => s.id === service.id);
+  const translated = translatedMap?.[service.id];
+  if (!baseDef || !translated) return service;
+
+  const isUnmodified =
+    service.title === baseDef.title &&
+    service.description === baseDef.description &&
+    (service.badge || '') === (baseDef.badge || '');
+
+  return isUnmodified ? { ...service, ...translated } : service;
+}
+
 export default function ServicesSection() {
   const { t } = useLanguage();
+  const { settings } = useSiteSettings();
+  const waNumber = settings.contact.whatsappBusinessNumber;
 
   return (
     <section
@@ -78,12 +92,12 @@ export default function ServicesSection() {
           </p>
         </div>
 
-        {/* 8 Service Cards */}
+        {/* Service Cards */}
         <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {SERVICES.map((service, index) => {
+          {settings.services.map((service, index) => {
             const Icon = ICON_MAP[service.icon] || Pill;
             const style = ACCENT_STYLES[service.accent] || ACCENT_STYLES.emerald;
-            const localized = t.services.items[service.id] || service;
+            const localized = getLocalizedService(service, t.services.items);
 
             return (
               <motion.article
@@ -102,11 +116,11 @@ export default function ServicesSection() {
                     >
                       <Icon className="h-6 w-6" aria-hidden="true" />
                     </div>
-                    {(localized.badge || service.badge) && (
+                    {localized.badge && (
                       <span
                         className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${style.badgeBg}`}
                       >
-                        {localized.badge || service.badge}
+                        {localized.badge}
                       </span>
                     )}
                   </div>
@@ -121,7 +135,7 @@ export default function ServicesSection() {
 
                 <div className="mt-6 border-t border-slate-100 pt-4 dark:border-slate-800">
                   <a
-                    href={buildWhatsAppUrl(localized.enquiryText)}
+                    href={buildWhatsAppUrl(localized.enquiryText, waNumber)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`inline-flex items-center gap-1.5 text-sm font-semibold transition-colors ${style.linkText}`}

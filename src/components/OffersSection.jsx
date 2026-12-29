@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { CalendarHeart, Gift, MessageCircle, Settings2, Sparkles } from 'lucide-react';
 import { useLanguage } from '../context/useLanguage';
+import { useSiteSettings } from '../context/useSiteSettings';
 import { DEFAULT_OFFERS } from '../data/defaultCatalog';
 import { buildWhatsAppUrl } from '../data/storeConfig';
 
@@ -31,6 +32,9 @@ function getLocalizedCampaign(campaign, translatedMap) {
 
 export default function OffersSection({ offers, onOpenEditor }) {
   const { t } = useLanguage();
+  const { settings } = useSiteSettings();
+  const waNumber = settings.contact.whatsappBusinessNumber;
+
   const banner = getLocalizedBanner(offers.banner, t.offers.defaultBanner);
   const campaigns = offers.campaigns.map((c) =>
     getLocalizedCampaign(c, t.offers.defaultCampaignsById),
@@ -66,7 +70,7 @@ export default function OffersSection({ offers, onOpenEditor }) {
             onClick={() => onOpenEditor('offers')}
             className="inline-flex min-h-[44px] shrink-0 items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 shadow-xs transition-colors hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 focus-visible:outline-2 focus-visible:outline-sky-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-emerald-500/50 dark:hover:bg-slate-800 lg:self-auto"
           >
-            <Settings2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <Settings2 className="brand-primary-text h-4 w-4" aria-hidden="true" />
             {t.offers.editBtn}
           </button>
         </div>
@@ -110,10 +114,10 @@ export default function OffersSection({ offers, onOpenEditor }) {
                 {banner.badgeText}
               </span>
               <a
-                href={buildWhatsAppUrl(banner.enquiryPrompt)}
+                href={buildWhatsAppUrl(banner.enquiryPrompt, waNumber)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[50px] items-center gap-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-emerald-900/30 transition-all hover:-translate-y-0.5 hover:from-emerald-400 hover:to-teal-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+                className="brand-gradient-bg inline-flex min-h-[50px] items-center gap-2.5 rounded-full px-6 py-3 text-sm font-semibold text-white shadow-lg transition-all hover:-translate-y-0.5 hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
               >
                 <MessageCircle className="h-5 w-5" aria-hidden="true" />
                 {banner.ctaLabel}
@@ -157,7 +161,7 @@ export default function OffersSection({ offers, onOpenEditor }) {
 
               <div className="mt-6 border-t border-slate-100 pt-4 dark:border-slate-800">
                 <a
-                  href={buildWhatsAppUrl(offer.enquiryPrompt)}
+                  href={buildWhatsAppUrl(offer.enquiryPrompt, waNumber)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-2.5 text-sm font-semibold text-emerald-800 transition-colors hover:bg-emerald-600 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-600 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
