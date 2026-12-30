@@ -1,11 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 
 export const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL || 'https://nkskfowrkraebvbzescb.supabase.co';
+  import.meta.env.VITE_SUPABASE_URL || 'https://yzpdqlytcwteihavzpow.supabase.co';
 
 export const SUPABASE_PUBLISHABLE_KEY =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-  'sb_publishable__pV9HfslDJGkR-e6ceFW9w_LMX6lbZg';
+  'sb_publishable_tlIQu30xJnt-U6yKErhq0g_QsP5vser';
 
 export const PHARMACY_MEDIA_BUCKET = 'pharmacy-media';
 
