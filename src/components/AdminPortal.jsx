@@ -1,20 +1,25 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
+  AlertCircle,
   ArrowLeft,
-  Check,
+  CheckCircle2,
   Clock,
+  Cloud,
   Download,
   Eye,
   EyeOff,
   Image as ImageIcon,
   Inbox,
   Layers,
+  LocateFixed,
   Lock,
   LogOut,
   Mail,
   MapPin,
   MessageCircle,
   Moon,
+  Navigation,
   Palette,
   Phone,
   Plus,
@@ -35,12 +40,9 @@ import { useLanguage } from '../context/useLanguage';
 import { THEME_PRESETS, useSiteSettings } from '../context/useSiteSettings';
 import { useTheme } from '../context/useTheme';
 import { getProductImage } from '../data/imageMap';
-import { buildWhatsAppUrl } from '../data/storeConfig';
-import { processImageFile } from '../utils/imageUtils';
-
-const ADMIN_AUTH_KEY = 'vitalcare_admin_auth_v1';
-const VALID_ADMIN_ID = 'chetanbarfa';
-const VALID_ADMIN_PASS = 'chetan@123';
+import { buildMapUrls, buildWhatsAppUrl, parseGoogleMapsInput } from '../data/storeConfig';
+import { supabase } from '../lib/supabaseClient';
+import { uploadPharmacyImage } from '../utils/imageUtils';
 
 const IMAGE_KEYS = [
   { value: 'prescription', en: 'Prescription Care', hi: 'प्रिस्क्रिप्शन केयर' },
@@ -56,7 +58,7 @@ const TABS = [
   { id: 'brand', icon: Store, en: 'Brand & Logo', hi: 'ब्रांड व लोगो' },
   { id: 'theme', icon: Palette, en: 'Theme & Colors', hi: 'थीम व रंग' },
   { id: 'photos', icon: ImageIcon, en: 'Photos', hi: 'फ़ोटो' },
-  { id: 'contact', icon: MapPin, en: 'Contact & Hours', hi: 'संपर्क व समय' },
+  { id: 'contact', icon: MapPin, en: 'Contact & Map', hi: 'संपर्क व मैप' },
   { id: 'products', icon: Layers, en: 'Products', hi: 'उत्पाद' },
   { id: 'offers', icon: Sparkles, en: 'Services & Offers', hi: 'सेवाएँ व ऑफ़र' },
   { id: 'backup', icon: Star, en: 'Reviews & Backup', hi: 'रिव्यू व बैकअप' },
@@ -66,14 +68,6 @@ const inputCls =
   'mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-normal text-slate-900 focus:border-sky-500 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-white';
 const labelCls = 'flex flex-col text-xs font-semibold text-slate-700 dark:text-slate-300';
 
-function checkStoredSession() {
-  try {
-    return window.sessionStorage.getItem(ADMIN_AUTH_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
 export default function AdminPortal({ onExitAdmin }) {
   const { lang, setLang } = useLanguage();
   const { isDark, toggleTheme } = useTheme();
@@ -81,7 +75,10 @@ export default function AdminPortal({ onExitAdmin }) {
     settings,
     enquiries,
     storageWarning,
-    updateSettings,
+    saveError,
+    isCloudSyncing,
+    lastSavedAt,
+    saveAllChanges,
     resetAllSettings,
     exportConfigJson,
     importConfigJson,
@@ -91,109 +88,175 @@ export default function AdminPortal({ onExitAdmin }) {
   } = useSiteSettings();
 
   const isHi = lang === 'hi';
-  const [isAuthenticated, setIsAuthenticated] = useState(checkStoredSession);
-  const [loginId, setLoginId] = useState('');
+
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(Boolean(supabase));
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [loginError, setLoginError] = useState('');
 
   const [activeTab, setActiveTab] = useState('enquiries');
-  const [draft, setDraft] = useState(() => structuredClone(settings));
-  const [statusMsg, setStatusMsg] = useState('');
+  const [draftState, setDraftState] = useState(null);
+  const [uploadingSlot, setUploadingSlot] = useState('');
+  const [toast, setToast] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const newEnquiryCount = enquiries.filter((e) => e.status === 'new').length;
+  // Map Studio state
+  const [smartMapInput, setSmartMapInput] = useState('');
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [gpsError, setGpsError] = useState('');
 
-  const handleLoginSubmit = (e) => {
+  useEffect(() => {
+    if (!supabase) return undefined;
+
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setSession(data?.session || null);
+      setAuthLoading(false);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession || null);
+      setAuthLoading(false);
+    });
+
+    return () => {
+      active = false;
+      sub?.subscription?.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(null), 4200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const draft = draftState ?? settings;
+  const hasUnsavedChanges = draftState !== null;
+  const newEnquiryCount = enquiries.filter((e) => e.status === 'new').length;
+  const mapUrls = buildMapUrls(draft.contact);
+
+  const mutateDraft = (updater) => {
+    setDraftState((prev) => {
+      const base = prev ?? structuredClone(settings);
+      return typeof updater === 'function' ? updater(base) : updater;
+    });
+  };
+
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    if (loginId.trim() === VALID_ADMIN_ID && loginPassword === VALID_ADMIN_PASS) {
-      setIsAuthenticated(true);
-      setLoginError('');
-      setDraft(structuredClone(settings));
-      try {
-        window.sessionStorage.setItem(ADMIN_AUTH_KEY, '1');
-      } catch {
-        // Ignore storage error
+    if (!supabase) {
+      setLoginError('Supabase client is not configured.');
+      return;
+    }
+
+    setLoginError('');
+    setLoginSubmitting(true);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: loginEmail.trim(),
+        password: loginPassword,
+      });
+
+      if (error || !data?.session) {
+        setLoginError(
+          error?.message ||
+            (isHi ? 'गलत ईमेल या पासवर्ड। कृपया पुनः प्रयास करें।' : 'Invalid email or password.'),
+        );
+        setLoginSubmitting(false);
+        return;
       }
-    } else {
-      setLoginError(
-        isHi
-          ? 'गलत एडमिन आईडी या पासवर्ड। कृपया पुनः प्रयास करें।'
-          : 'Invalid Admin ID or Password. Please try again.',
-      );
+
+      setSession(data.session);
+      setLoginSubmitting(false);
+    } catch (err) {
+      setLoginError(err?.message || 'Sign in failed.');
+      setLoginSubmitting(false);
     }
   };
 
-  const handleLogout = () => {
-    setIsAuthenticated(false);
-    setLoginId('');
-    setLoginPassword('');
-    setLoginError('');
-    try {
-      window.sessionStorage.removeItem(ADMIN_AUTH_KEY);
-    } catch {
-      // Ignore storage error
+  const handleLogout = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
     }
+    setSession(null);
+    setLoginPassword('');
   };
 
   const setBrandField = (field, value) => {
-    setDraft((prev) => ({
+    mutateDraft((prev) => ({
       ...prev,
       brand: { ...prev.brand, [field]: value },
     }));
   };
 
   const setThemeColors = (primaryColor, secondaryColor, presetId = 'custom') => {
-    setDraft((prev) => ({
+    mutateDraft((prev) => ({
       ...prev,
       theme: { presetId, primaryColor, secondaryColor },
     }));
   };
 
   const setMediaField = (field, value) => {
-    setDraft((prev) => ({
+    mutateDraft((prev) => ({
       ...prev,
       media: { ...prev.media, [field]: value },
     }));
   };
 
   const setContactField = (field, value) => {
-    setDraft((prev) => ({
+    mutateDraft((prev) => ({
       ...prev,
       contact: { ...prev.contact, [field]: value },
     }));
   };
 
-  const handleImageUpload = async (file, onSuccess, resizeOpts) => {
+  const handleCloudImageUpload = async (file, slotName, folder, onSuccess, resizeOpts) => {
     if (!file) return;
     setErrorMsg('');
+    setUploadingSlot(slotName);
     try {
-      const dataUrl = await processImageFile(file, resizeOpts);
-      onSuccess(dataUrl);
-      setStatusMsg(
-        isHi
-          ? 'फ़ोटो तैयार है — सहेजने के लिए "Save & Apply Live" दबाएँ।'
-          : 'Photo ready — click "Save & Apply Live" to publish.',
-      );
+      const cloudUrl = await uploadPharmacyImage(file, folder, resizeOpts);
+      onSuccess(cloudUrl);
+      setToast({
+        type: 'success',
+        text: isHi
+          ? 'फ़ोटो क्लाउड पर अपलोड हो गई — लाइव करने के लिए "Save & Publish Live" दबाएँ।'
+          : 'Photo uploaded to cloud — click "Save & Publish Live" to publish.',
+      });
     } catch (err) {
       setErrorMsg(err.message || 'Image upload failed.');
+    } finally {
+      setUploadingSlot('');
     }
   };
 
-  const handleSave = () => {
-    const ok = updateSettings(draft);
-    if (ok) {
-      setStatusMsg(
-        isHi
-          ? 'सभी बदलाव सहेज लिए गए हैं और वेबसाइट पर लाइव हो चुके हैं!'
-          : 'All changes saved and applied live on your website!',
-      );
+  const handleSave = async () => {
+    const res = await saveAllChanges(draft);
+    if (res.ok) {
+      setDraftState(null);
+      setToast({
+        type: 'success',
+        text: isHi
+          ? 'सभी बदलाव Supabase क्लाउड डेटाबेस पर लाइव सेव हो गए!'
+          : 'All changes published live to Supabase cloud database!',
+      });
+    } else {
+      setToast({
+        type: 'error',
+        text: res.error || (isHi ? 'क्लाउड सेव विफल रहा।' : 'Failed to publish to cloud.'),
+      });
     }
   };
 
-  const handleExport = () => {
-    updateSettings(draft);
+  const handleExport = async () => {
+    await saveAllChanges(draft);
+    setDraftState(null);
     const json = exportConfigJson();
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -202,7 +265,10 @@ export default function AdminPortal({ onExitAdmin }) {
     a.download = 'pharmacy-website-config.json';
     a.click();
     URL.revokeObjectURL(url);
-    setStatusMsg(isHi ? 'कॉन्फ़िग JSON फ़ाइल डाउनलोड हो गई।' : 'Configuration JSON exported.');
+    setToast({
+      type: 'success',
+      text: isHi ? 'कॉन्फ़िग JSON फ़ाइल डाउनलोड हो गई।' : 'Configuration JSON exported.',
+    });
   };
 
   const handleImport = async (file) => {
@@ -210,26 +276,137 @@ export default function AdminPortal({ onExitAdmin }) {
     setErrorMsg('');
     try {
       const text = await file.text();
-      importConfigJson(text);
-      setDraft(JSON.parse(text));
-      setStatusMsg(isHi ? 'कॉन्फ़िग सफलतापूर्वक इम्पोर्ट हो गया!' : 'Configuration imported and applied!');
+      const res = await importConfigJson(text);
+      setDraftState(null);
+      setToast({
+        type: res.ok ? 'success' : 'error',
+        text: res.ok
+          ? isHi
+            ? 'कॉन्फ़िग इम्पोर्ट होकर क्लाउड पर सेव हो गया!'
+            : 'Configuration imported and synced to cloud!'
+          : res.error,
+      });
     } catch {
-      setErrorMsg(isHi ? 'अमान्य JSON फ़ाइल। कृपया सही बैकअप फ़ाइल चुनें।' : 'Invalid JSON backup file.');
+      setErrorMsg(
+        isHi ? 'अमान्य JSON फ़ाइल। कृपया सही बैकअप फ़ाइल चुनें।' : 'Invalid JSON backup file.',
+      );
     }
   };
 
-  const handleResetAll = () => {
+  const handleResetAll = async () => {
     if (!confirmReset) {
       setConfirmReset(true);
       return;
     }
-    resetAllSettings();
+    const res = await resetAllSettings();
     setConfirmReset(false);
-    setStatusMsg(isHi ? 'सभी सेटिंग्स डिफ़ॉल्ट पर रीसेट हो गई हैं।' : 'All settings reset to defaults.');
+    setDraftState(null);
+    setToast({
+      type: res.ok ? 'success' : 'error',
+      text: res.ok
+        ? isHi
+          ? 'सभी सेटिंग्स डिफ़ॉल्ट पर रीसेट हो गई हैं।'
+          : 'All settings reset to defaults.'
+        : res.error,
+    });
   };
 
-  // ==================== LOGIN SCREEN ====================
-  if (!isAuthenticated) {
+  const handleApplySmartMap = () => {
+    const parsed = parseGoogleMapsInput(smartMapInput);
+    if (!parsed) return;
+    setGpsError('');
+    if (parsed.lat && parsed.lng) {
+      mutateDraft((prev) => ({
+        ...prev,
+        contact: {
+          ...prev.contact,
+          mapLatitude: parsed.lat,
+          mapLongitude: parsed.lng,
+          mapZoom: parsed.zoom || prev.contact.mapZoom || 15,
+          directionsUrl:
+            parsed.linkUrl || `https://maps.google.com/?q=${parsed.lat},${parsed.lng}`,
+        },
+      }));
+    } else if (parsed.query) {
+      mutateDraft((prev) => ({
+        ...prev,
+        contact: {
+          ...prev.contact,
+          embedQuery: parsed.query,
+          mapLatitude: '',
+          mapLongitude: '',
+          directionsUrl:
+            parsed.linkUrl || `https://maps.google.com/?q=${encodeURIComponent(parsed.query)}`,
+        },
+      }));
+    }
+    setSmartMapInput('');
+  };
+
+  const handleUseCurrentLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsError(isHi ? 'इस डिवाइस में GPS उपलब्ध नहीं है।' : 'GPS location not supported.');
+      return;
+    }
+    setGpsError('');
+    setLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude.toFixed(6);
+        const lng = pos.coords.longitude.toFixed(6);
+        mutateDraft((prev) => ({
+          ...prev,
+          contact: {
+            ...prev.contact,
+            mapLatitude: lat,
+            mapLongitude: lng,
+            mapZoom: 16,
+            directionsUrl: `https://maps.google.com/?q=${lat},${lng}`,
+          },
+        }));
+        setLocatingGps(false);
+      },
+      () => {
+        setGpsError(
+          isHi
+            ? 'लोकेशन अनुमति अस्वीकार हुई। कृपया मैन्युअल लिंक पेस्ट करें।'
+            : 'Location permission denied. Please paste a Google Maps link instead.',
+        );
+        setLocatingGps(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
+  };
+
+  const handleSyncMapFromAddress = () => {
+    const addr = [draft.contact.addressLine1, draft.contact.addressLine2]
+      .filter(Boolean)
+      .join(', ')
+      .trim();
+    if (!addr) return;
+    setGpsError('');
+    mutateDraft((prev) => ({
+      ...prev,
+      contact: {
+        ...prev.contact,
+        embedQuery: addr,
+        mapLatitude: '',
+        mapLongitude: '',
+        directionsUrl: `https://maps.google.com/?q=${encodeURIComponent(addr)}`,
+      },
+    }));
+  };
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500 dark:bg-[#07101d] dark:text-slate-400">
+        {isHi ? 'एडमिन कंसोल लोड हो रहा है…' : 'Loading Admin Console…'}
+      </div>
+    );
+  }
+
+  // ==================== SUPABASE AUTH LOGIN SCREEN ====================
+  if (!session) {
     return (
       <div className="relative flex min-h-screen flex-col justify-between bg-gradient-to-br from-sky-50 via-white to-emerald-50 px-4 py-8 transition-colors duration-300 dark:from-[#060f1d] dark:via-[#07101d] dark:to-[#071a22]">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between">
@@ -284,15 +461,15 @@ export default function AdminPortal({ onExitAdmin }) {
               <BrandLogo />
               <span className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
                 <Lock className="h-3 w-3" aria-hidden="true" />
-                {isHi ? 'सुरक्षित एडमिन लॉगिन' : 'Protected Admin Portal'}
+                {isHi ? 'Supabase क्लाउड एडमिन लॉगिन' : 'Supabase Cloud Admin Login'}
               </span>
               <h1 className="mt-3 font-display text-2xl font-bold text-slate-900 dark:text-white">
                 {isHi ? 'एडमिन पैनल लॉगिन' : 'Admin Panel Sign In'}
               </h1>
               <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                 {isHi
-                  ? 'वेबसाइट सेटिंग्स और ग्राहक पूछताछ देखने के लिए अपनी आईडी और पासवर्ड दर्ज करें।'
-                  : 'Enter your Admin ID and password to manage website content and customer enquiries.'}
+                  ? 'वेबसाइट सेटिंग्स, फ़ोटो और ग्राहक पूछताछ मैनेज करने के लिए अपने Supabase एडमिन ईमेल व पासवर्ड से लॉगिन करें।'
+                  : 'Sign in with your Supabase Admin email and password to sync changes across all devices.'}
               </p>
             </div>
 
@@ -308,19 +485,19 @@ export default function AdminPortal({ onExitAdmin }) {
 
             <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
               <label className={labelCls}>
-                {isHi ? 'एडमिन आईडी (Admin ID)' : 'Admin ID'}
+                {isHi ? 'एडमिन ईमेल (Admin Email)' : 'Admin Email'}
                 <input
-                  type="text"
+                  type="email"
                   required
-                  autoComplete="username"
+                  autoComplete="email"
                   autoCapitalize="none"
                   spellCheck={false}
-                  value={loginId}
+                  value={loginEmail}
                   onChange={(e) => {
-                    setLoginId(e.target.value);
+                    setLoginEmail(e.target.value);
                     setLoginError('');
                   }}
-                  placeholder={isHi ? 'अपनी एडमिन आईडी डालें' : 'Enter your Admin ID'}
+                  placeholder="admin@yourpharmacy.com"
                   className={inputCls}
                 />
               </label>
@@ -353,21 +530,37 @@ export default function AdminPortal({ onExitAdmin }) {
 
               <button
                 type="submit"
-                className="brand-gradient-bg mt-2 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white shadow-md transition-opacity hover:opacity-95"
+                disabled={loginSubmitting}
+                className="brand-gradient-bg mt-2 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full px-6 py-3 text-sm font-semibold text-white shadow-md transition-opacity hover:opacity-95 disabled:opacity-60"
               >
                 <Lock className="h-4 w-4" aria-hidden="true" />
-                {isHi ? 'लॉगिन करें' : 'Sign In to Admin Panel'}
+                {loginSubmitting
+                  ? isHi
+                    ? 'लॉगिन हो रहा है...'
+                    : 'Signing In...'
+                  : isHi
+                    ? 'लॉगिन करें'
+                    : 'Sign In to Admin Panel'}
               </button>
             </form>
           </div>
         </main>
 
         <p className="text-center text-xs text-slate-400">
-          {isHi ? 'स्टोर ओनर प्राइवेट डैशबोर्ड' : 'Store Owner Private Management Portal'}
+          {isHi ? 'Supabase क्लाउड सिंक • प्राइवेट एडमिन डैशबोर्ड' : 'Supabase Cloud Sync • Private Admin Portal'}
         </p>
       </div>
     );
   }
+
+  const savedLabel = lastSavedAt
+    ? `${isHi ? 'क्लाउड सेव' : 'Cloud synced'} ${lastSavedAt.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      })}`
+    : isHi
+      ? 'क्लाउड सिंक सक्रिय'
+      : 'Cloud Sync Ready';
 
   // ==================== AUTHENTICATED ADMIN DASHBOARD ====================
   return (
@@ -377,13 +570,45 @@ export default function AdminPortal({ onExitAdmin }) {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
             <BrandLogo size="sm" />
-            <span className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-300 sm:inline-flex">
-              {isHi ? 'एडमिन पैनल' : 'Admin Dashboard'}
-            </span>
+            {saveError ? (
+              <span className="hidden items-center gap-1.5 rounded-full bg-rose-500/12 px-3 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300 md:inline-flex">
+                <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="max-w-xs truncate">{saveError}</span>
+              </span>
+            ) : hasUnsavedChanges ? (
+              <span className="hidden items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-800 dark:text-amber-300 md:inline-flex">
+                <span className="h-2 w-2 animate-pulse rounded-full bg-amber-500" aria-hidden="true" />
+                {isHi ? 'बिना सेव किए बदलाव हैं' : 'Unsaved changes'}
+              </span>
+            ) : (
+              <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/60 dark:text-emerald-300 md:inline-flex">
+                <Cloud className="h-3.5 w-3.5" aria-hidden="true" />
+                {savedLabel}
+              </span>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Lang toggle */}
+            <button
+              type="button"
+              disabled={isCloudSyncing}
+              onClick={handleSave}
+              className={`brand-gradient-bg inline-flex min-h-[38px] items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold text-white shadow-sm transition-all hover:opacity-95 disabled:opacity-60 ${
+                hasUnsavedChanges ? 'ring-2 ring-amber-400/60' : ''
+              }`}
+            >
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {isCloudSyncing
+                  ? isHi
+                    ? 'सेव हो रहा है…'
+                    : 'Publishing…'
+                  : isHi
+                    ? 'सेव और लाइव करें'
+                    : 'Save & Publish Live'}
+              </span>
+            </button>
+
             <div className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800">
               <button
                 type="button"
@@ -481,20 +706,12 @@ export default function AdminPortal({ onExitAdmin }) {
 
       {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-        {(statusMsg || errorMsg || storageWarning) && (
-          <div className="mb-6 space-y-2 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-xs shadow-xs dark:border-slate-800 dark:bg-[#0d1829]">
-            {statusMsg && (
-              <p className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-400">
-                <Check className="h-4 w-4" aria-hidden="true" />
-                {statusMsg}
-              </p>
-            )}
-            {(errorMsg || storageWarning) && (
-              <p className="flex items-center gap-2 font-semibold text-rose-600 dark:text-rose-400">
-                <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                {errorMsg || storageWarning}
-              </p>
-            )}
+        {(errorMsg || storageWarning || saveError) && (
+          <div className="mb-6 space-y-2 rounded-2xl border border-rose-200 bg-rose-50/90 px-5 py-3.5 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-950/40 dark:text-rose-300">
+            <p className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{errorMsg || saveError || storageWarning}</span>
+            </p>
           </div>
         )}
 
@@ -510,14 +727,24 @@ export default function AdminPortal({ onExitAdmin }) {
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   {isHi
-                    ? 'Contact Us फ़ॉर्म से सबमिट होने वाली पूछताछ यहाँ दिखाई देती हैं (इस ब्राउज़र में सुरक्षित)।'
-                    : 'Enquiries submitted through the Contact form appear here (stored in this browser).'}
+                    ? 'किसी भी मोबाइल या कंप्यूटर से Contact Us फ़ॉर्म भरने पर पूछताछ रियल-टाइम में यहाँ दिखाई देती हैं।'
+                    : 'Enquiries submitted from any customer device sync live here via Supabase Realtime.'}
                 </p>
               </div>
               {enquiries.length > 0 && (
                 <button
                   type="button"
-                  onClick={clearEnquiries}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        isHi
+                          ? 'क्या आप वाकई सभी पूछताछ हटाना चाहते हैं?'
+                          : 'Are you sure you want to delete all enquiries?',
+                      )
+                    ) {
+                      clearEnquiries();
+                    }
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 dark:border-rose-500/30 dark:text-rose-400"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -528,7 +755,10 @@ export default function AdminPortal({ onExitAdmin }) {
 
             {enquiries.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-[#0d1829]">
-                <Inbox className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" aria-hidden="true" />
+                <Inbox
+                  className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600"
+                  aria-hidden="true"
+                />
                 <p className="mt-3 font-display text-base font-semibold text-slate-800 dark:text-white">
                   {isHi ? 'अभी कोई पूछताछ नहीं आई है' : 'No enquiries yet'}
                 </p>
@@ -585,7 +815,9 @@ export default function AdminPortal({ onExitAdmin }) {
                             className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                           >
                             <option value="new">{isHi ? 'नया (New)' : 'New'}</option>
-                            <option value="contacted">{isHi ? 'संपर्क किया (Contacted)' : 'Contacted'}</option>
+                            <option value="contacted">
+                              {isHi ? 'संपर्क किया (Contacted)' : 'Contacted'}
+                            </option>
                             <option value="resolved">{isHi ? 'पूर्ण (Resolved)' : 'Resolved'}</option>
                           </select>
 
@@ -706,7 +938,7 @@ export default function AdminPortal({ onExitAdmin }) {
                       {isHi ? 'कस्टम लोगो' : 'Custom Logo'}
                     </p>
                     <p className="text-slate-500 dark:text-slate-400">
-                      {isHi ? 'PNG/JPG/SVG अपलोड करें' : 'Upload PNG/JPG/SVG'}
+                      {isHi ? 'क्लाउड स्टोरेज में अपलोड होगा' : 'Uploads to Cloud Storage'}
                     </p>
                   </div>
                 </div>
@@ -714,23 +946,33 @@ export default function AdminPortal({ onExitAdmin }) {
                 <div className="flex flex-wrap items-center gap-2 sm:col-span-8">
                   <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-slate-950">
                     <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                    {isHi ? 'लोगो अपलोड करें' : 'Upload Logo'}
+                    {uploadingSlot === 'logo'
+                      ? isHi
+                        ? 'अपलोड हो रहा है…'
+                        : 'Uploading…'
+                      : isHi
+                        ? 'लोगो अपलोड करें'
+                        : 'Upload Logo'}
                     <input
                       type="file"
                       accept="image/*"
                       className="visually-hidden"
                       onChange={(e) =>
-                        handleImageUpload(
+                        handleCloudImageUpload(
                           e.target.files?.[0],
+                          'logo',
+                          'brand',
                           (url) => setBrandField('logoUrl', url),
-                          { maxWidth: 320, maxHeight: 320, quality: 0.9 },
+                          { maxWidth: 420, maxHeight: 420, quality: 0.88 },
                         )
                       }
                     />
                   </label>
                   <input
                     type="url"
-                    placeholder={isHi ? 'या लोगो इमेज URL पेस्ट करें...' : 'Or paste logo image URL...'}
+                    placeholder={
+                      isHi ? 'या लोगो इमेज URL पेस्ट करें...' : 'Or paste logo image URL...'
+                    }
                     value={draft.brand.logoUrl}
                     onChange={(e) => setBrandField('logoUrl', e.target.value)}
                     className="min-w-[180px] flex-1 rounded-full border border-slate-300 bg-white px-3.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
@@ -934,7 +1176,9 @@ export default function AdminPortal({ onExitAdmin }) {
                     <span className="block text-xs font-bold text-slate-800 dark:text-white">
                       {isHi ? 'सेकेंडरी एक्सेंट रंग' : 'Secondary Accent Color'}
                     </span>
-                    <span className="text-[11px] text-slate-500">{draft.theme.secondaryColor}</span>
+                    <span className="text-[11px] text-slate-500">
+                      {draft.theme.secondaryColor}
+                    </span>
                   </div>
                   <input
                     type="color"
@@ -983,14 +1227,23 @@ export default function AdminPortal({ onExitAdmin }) {
                   <div className="flex flex-wrap gap-2">
                     <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 dark:bg-emerald-500 dark:text-slate-950">
                       <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                      {isHi ? 'नई फ़ोटो अपलोड करें' : 'Upload Photo'}
+                      {uploadingSlot === slot.key
+                        ? isHi
+                          ? 'अपलोड हो रहा है…'
+                          : 'Uploading…'
+                        : isHi
+                          ? 'क्लाउड पर अपलोड करें'
+                          : 'Upload to Cloud'}
                       <input
                         type="file"
                         accept="image/*"
                         className="visually-hidden"
                         onChange={(e) =>
-                          handleImageUpload(e.target.files?.[0], (url) =>
-                            setMediaField(slot.key, url),
+                          handleCloudImageUpload(
+                            e.target.files?.[0],
+                            slot.key,
+                            'storefront',
+                            (url) => setMediaField(slot.key, url),
                           )
                         }
                       />
@@ -1021,7 +1274,7 @@ export default function AdminPortal({ onExitAdmin }) {
           </div>
         )}
 
-        {/* TAB 4: CONTACT & HOURS */}
+        {/* TAB 4: CONTACT, HOURS & MAP LOCATION STUDIO */}
         {activeTab === 'contact' && (
           <div role="tabpanel" aria-labelledby="admin-tab-contact" className="space-y-6">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
@@ -1057,15 +1310,6 @@ export default function AdminPortal({ onExitAdmin }) {
                   />
                 </label>
                 <label className={labelCls}>
-                  {isHi ? 'Google Maps सर्च क्वेरी' : 'Google Maps Embed Query'}
-                  <input
-                    type="text"
-                    value={draft.contact.embedQuery}
-                    onChange={(e) => setContactField('embedQuery', e.target.value)}
-                    className={inputCls}
-                  />
-                </label>
-                <label className={labelCls}>
                   {isHi ? 'पता लाइन 1' : 'Address Line 1'}
                   <input
                     type="text"
@@ -1074,21 +1318,12 @@ export default function AdminPortal({ onExitAdmin }) {
                     className={inputCls}
                   />
                 </label>
-                <label className={labelCls}>
+                <label className={`${labelCls} sm:col-span-2`}>
                   {isHi ? 'पता लाइन 2' : 'Address Line 2'}
                   <input
                     type="text"
                     value={draft.contact.addressLine2}
                     onChange={(e) => setContactField('addressLine2', e.target.value)}
-                    className={inputCls}
-                  />
-                </label>
-                <label className={`${labelCls} sm:col-span-2`}>
-                  {isHi ? 'Google Maps डायरेक्शन लिंक' : 'Google Maps Directions URL'}
-                  <input
-                    type="url"
-                    value={draft.contact.directionsUrl}
-                    onChange={(e) => setContactField('directionsUrl', e.target.value)}
                     className={inputCls}
                   />
                 </label>
@@ -1101,6 +1336,139 @@ export default function AdminPortal({ onExitAdmin }) {
                     className={inputCls}
                   />
                 </label>
+              </div>
+            </div>
+
+            {/* Map Location Studio */}
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-[#0d1829]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                    {isHi ? 'स्टोर मैप लोकेशन स्टूडियो' : 'Store Map Location Studio'}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {isHi
+                      ? 'Google Maps लिंक/कोऑर्डिनेट्स पेस्ट करें या GPS से अपनी दुकान पिन करें।'
+                      : 'Paste any Google Maps link/coordinates or pin your shop via GPS.'}
+                  </p>
+                </div>
+                <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                  {mapUrls.hasValidCoords
+                    ? `GPS: ${draft.contact.mapLatitude}, ${draft.contact.mapLongitude}`
+                    : mapUrls.queryTerm}
+                </span>
+              </div>
+
+              <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  type="text"
+                  value={smartMapInput}
+                  onChange={(e) => setSmartMapInput(e.target.value)}
+                  placeholder={
+                    isHi
+                      ? 'Google Maps लिंक, <iframe> या "26.9124, 75.7873" पेस्ट करें…'
+                      : 'Paste Google Maps URL, <iframe>, or "26.9124, 75.7873"…'
+                  }
+                  className="flex-1 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={handleApplySmartMap}
+                  className="brand-primary-bg inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold text-white hover:opacity-90"
+                >
+                  <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                  {isHi ? 'मैप लागू करें' : 'Apply Location'}
+                </button>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleUseCurrentLocation}
+                  disabled={locatingGps}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <LocateFixed className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                  {locatingGps
+                    ? isHi
+                      ? 'GPS खोज रहे हैं…'
+                      : 'Detecting GPS…'
+                    : isHi
+                      ? 'मेरी वर्तमान GPS लोकेशन उपयोग करें'
+                      : 'Use Current GPS Location'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSyncMapFromAddress}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  <Navigation className="h-3.5 w-3.5 text-sky-600" aria-hidden="true" />
+                  {isHi ? 'पते से मैप सिंक करें' : 'Sync from Store Address'}
+                </button>
+              </div>
+
+              {gpsError && <p className="mt-2 text-xs font-semibold text-rose-600">{gpsError}</p>}
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-4">
+                <label className={labelCls}>
+                  {isHi ? 'अक्षांश (Latitude)' : 'Latitude'}
+                  <input
+                    type="text"
+                    placeholder="e.g., 26.9124"
+                    value={draft.contact.mapLatitude || ''}
+                    onChange={(e) => setContactField('mapLatitude', e.target.value)}
+                    className={inputCls}
+                  />
+                </label>
+                <label className={labelCls}>
+                  {isHi ? 'देशांतर (Longitude)' : 'Longitude'}
+                  <input
+                    type="text"
+                    placeholder="e.g., 75.7873"
+                    value={draft.contact.mapLongitude || ''}
+                    onChange={(e) => setContactField('mapLongitude', e.target.value)}
+                    className={inputCls}
+                  />
+                </label>
+                <label className={labelCls}>
+                  {isHi ? 'मैप ज़ूम स्तर' : `Map Zoom (${mapUrls.zoom})`}
+                  <input
+                    type="range"
+                    min="8"
+                    max="19"
+                    value={mapUrls.zoom}
+                    onChange={(e) => setContactField('mapZoom', Number(e.target.value))}
+                    className="mt-3 w-full"
+                  />
+                </label>
+                <label className={labelCls}>
+                  {isHi ? 'खोज क्वेरी (Fallback)' : 'Search Query'}
+                  <input
+                    type="text"
+                    value={draft.contact.embedQuery}
+                    onChange={(e) => setContactField('embedQuery', e.target.value)}
+                    className={inputCls}
+                  />
+                </label>
+              </div>
+
+              <label className={`${labelCls} mt-3`}>
+                {isHi ? 'Google Maps डायरेक्शन लिंक' : 'Google Maps Directions URL'}
+                <input
+                  type="url"
+                  value={draft.contact.directionsUrl}
+                  onChange={(e) => setContactField('directionsUrl', e.target.value)}
+                  className={inputCls}
+                />
+              </label>
+
+              <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-700">
+                <iframe
+                  title="Live Store Map Preview"
+                  src={mapUrls.embedUrl}
+                  loading="lazy"
+                  className="h-52 w-full border-0"
+                />
               </div>
             </div>
 
@@ -1184,7 +1552,7 @@ export default function AdminPortal({ onExitAdmin }) {
                       <button
                         type="button"
                         onClick={() =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             products: prev.products.filter((_, i) => i !== idx),
                           }))
@@ -1206,16 +1574,24 @@ export default function AdminPortal({ onExitAdmin }) {
                     <div className="flex flex-1 flex-wrap items-center gap-2">
                       <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white dark:bg-emerald-500 dark:text-slate-950">
                         <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                        {isHi ? 'फ़ोटो अपलोड' : 'Upload Photo'}
+                        {uploadingSlot === product.id
+                          ? isHi
+                            ? 'अपलोड…'
+                            : 'Uploading…'
+                          : isHi
+                            ? 'फ़ोटो अपलोड'
+                            : 'Upload Photo'}
                         <input
                           type="file"
                           accept="image/*"
                           className="visually-hidden"
                           onChange={(e) =>
-                            handleImageUpload(
+                            handleCloudImageUpload(
                               e.target.files?.[0],
+                              product.id,
+                              'products',
                               (url) =>
-                                setDraft((prev) => ({
+                                mutateDraft((prev) => ({
                                   ...prev,
                                   products: prev.products.map((p, i) =>
                                     i === idx ? { ...p, customImage: url } : p,
@@ -1230,7 +1606,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         <button
                           type="button"
                           onClick={() =>
-                            setDraft((prev) => ({
+                            mutateDraft((prev) => ({
                               ...prev,
                               products: prev.products.map((p, i) =>
                                 i === idx ? { ...p, customImage: '' } : p,
@@ -1252,7 +1628,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={product.name}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             products: prev.products.map((p, i) =>
                               i === idx ? { ...p, name: e.target.value } : p,
@@ -1268,7 +1644,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={product.category}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             products: prev.products.map((p, i) =>
                               i === idx ? { ...p, category: e.target.value } : p,
@@ -1284,7 +1660,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={product.badge}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             products: prev.products.map((p, i) =>
                               i === idx ? { ...p, badge: e.target.value } : p,
@@ -1299,7 +1675,7 @@ export default function AdminPortal({ onExitAdmin }) {
                       <select
                         value={product.imageKey}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             products: prev.products.map((p, i) =>
                               i === idx ? { ...p, imageKey: e.target.value } : p,
@@ -1321,7 +1697,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         rows={2}
                         value={product.shortDescription}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             products: prev.products.map((p, i) =>
                               i === idx ? { ...p, shortDescription: e.target.value } : p,
@@ -1339,7 +1715,7 @@ export default function AdminPortal({ onExitAdmin }) {
             <button
               type="button"
               onClick={() =>
-                setDraft((prev) => ({
+                mutateDraft((prev) => ({
                   ...prev,
                   products: [
                     ...prev.products,
@@ -1380,7 +1756,7 @@ export default function AdminPortal({ onExitAdmin }) {
                     type="text"
                     value={draft.offers.banner.eyebrow}
                     onChange={(e) =>
-                      setDraft((prev) => ({
+                      mutateDraft((prev) => ({
                         ...prev,
                         offers: {
                           ...prev.offers,
@@ -1397,7 +1773,7 @@ export default function AdminPortal({ onExitAdmin }) {
                     type="text"
                     value={draft.offers.banner.badgeText}
                     onChange={(e) =>
-                      setDraft((prev) => ({
+                      mutateDraft((prev) => ({
                         ...prev,
                         offers: {
                           ...prev.offers,
@@ -1414,7 +1790,7 @@ export default function AdminPortal({ onExitAdmin }) {
                     type="text"
                     value={draft.offers.banner.headline}
                     onChange={(e) =>
-                      setDraft((prev) => ({
+                      mutateDraft((prev) => ({
                         ...prev,
                         offers: {
                           ...prev.offers,
@@ -1431,7 +1807,7 @@ export default function AdminPortal({ onExitAdmin }) {
                     rows={2}
                     value={draft.offers.banner.subtext}
                     onChange={(e) =>
-                      setDraft((prev) => ({
+                      mutateDraft((prev) => ({
                         ...prev,
                         offers: {
                           ...prev.offers,
@@ -1461,7 +1837,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={camp.tag}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             offers: {
                               ...prev.offers,
@@ -1480,7 +1856,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={camp.highlight}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             offers: {
                               ...prev.offers,
@@ -1499,7 +1875,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={camp.title}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             offers: {
                               ...prev.offers,
@@ -1518,7 +1894,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         rows={2}
                         value={camp.description}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             offers: {
                               ...prev.offers,
@@ -1552,7 +1928,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={srv.title}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             services: prev.services.map((s, i) =>
                               i === idx ? { ...s, title: e.target.value } : s,
@@ -1568,7 +1944,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={srv.badge || ''}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             services: prev.services.map((s, i) =>
                               i === idx ? { ...s, badge: e.target.value } : s,
@@ -1584,7 +1960,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         rows={2}
                         value={srv.description}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             services: prev.services.map((s, i) =>
                               i === idx ? { ...s, description: e.target.value } : s,
@@ -1606,11 +1982,13 @@ export default function AdminPortal({ onExitAdmin }) {
           <div role="tabpanel" aria-labelledby="admin-tab-backup" className="space-y-6">
             <div className="rounded-2xl border border-sky-200 bg-white p-5 dark:border-sky-500/30 dark:bg-[#0d1829]">
               <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-                {isHi ? 'वेबसाइट बैकअप (Export / Import JSON)' : 'Website Config Backup (Export / Import JSON)'}
+                {isHi
+                  ? 'वेबसाइट बैकअप (Export / Import JSON)'
+                  : 'Website Config Backup (Export / Import JSON)'}
               </h2>
               <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                 {isHi
-                  ? 'अपने सभी बदलावों (फ़ोटो, नाम, लोगो, रंग, उत्पाद) की JSON बैकअप फ़ाइल डाउनलोड करें या किसी दूसरे डिवाइस पर लोड करें।'
+                  ? 'अपने सभी बदलावों (फ़ोटो, नाम, लोगो, रंग, उत्पाद) की JSON बैकअप फ़ाइल डाउनलोड करें या इम्पोर्ट करें।'
                   : 'Download all customizations (brand, logo, photos, colors, products) as JSON or restore on another device.'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2.5">
@@ -1650,7 +2028,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="checkbox"
                         checked={!rev.isSample}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             testimonials: prev.testimonials.map((r, i) =>
                               i === idx ? { ...r, isSample: !e.target.checked } : r,
@@ -1658,13 +2036,15 @@ export default function AdminPortal({ onExitAdmin }) {
                           }))
                         }
                       />
-                      {isHi ? 'सत्यापित असली ग्राहक समीक्षा (Sample टैग हटाएँ)' : 'Verified Real Customer (Hide Sample Pill)'}
+                      {isHi
+                        ? 'सत्यापित असली ग्राहक समीक्षा (Sample टैग हटाएँ)'
+                        : 'Verified Real Customer (Hide Sample Pill)'}
                     </label>
                     {draft.testimonials.length > 1 && (
                       <button
                         type="button"
                         onClick={() =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             testimonials: prev.testimonials.filter((_, i) => i !== idx),
                           }))
@@ -1684,7 +2064,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={rev.name}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             testimonials: prev.testimonials.map((r, i) =>
                               i === idx ? { ...r, name: e.target.value } : r,
@@ -1700,7 +2080,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         type="text"
                         value={rev.role}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             testimonials: prev.testimonials.map((r, i) =>
                               i === idx ? { ...r, role: e.target.value } : r,
@@ -1715,7 +2095,7 @@ export default function AdminPortal({ onExitAdmin }) {
                       <select
                         value={rev.rating}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             testimonials: prev.testimonials.map((r, i) =>
                               i === idx ? { ...r, rating: Number(e.target.value) } : r,
@@ -1737,7 +2117,7 @@ export default function AdminPortal({ onExitAdmin }) {
                         rows={2}
                         value={rev.quote}
                         onChange={(e) =>
-                          setDraft((prev) => ({
+                          mutateDraft((prev) => ({
                             ...prev,
                             testimonials: prev.testimonials.map((r, i) =>
                               i === idx ? { ...r, quote: e.target.value } : r,
@@ -1754,7 +2134,7 @@ export default function AdminPortal({ onExitAdmin }) {
               <button
                 type="button"
                 onClick={() =>
-                  setDraft((prev) => ({
+                  mutateDraft((prev) => ({
                     ...prev,
                     testimonials: [
                       ...prev.testimonials,
@@ -1781,7 +2161,7 @@ export default function AdminPortal({ onExitAdmin }) {
           </div>
         )}
 
-        {/* Sticky Save Bar at Bottom (shown on content tabs) */}
+        {/* Sticky Save Bar at Bottom */}
         {activeTab !== 'enquiries' && (
           <div className="sticky bottom-4 mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-lg backdrop-blur-md dark:border-slate-700 dark:bg-[#0d1829]/95">
             <button
@@ -1805,15 +2185,48 @@ export default function AdminPortal({ onExitAdmin }) {
 
             <button
               type="button"
+              disabled={isCloudSyncing}
               onClick={handleSave}
-              className="brand-gradient-bg inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2 text-xs font-semibold text-white shadow-md transition-opacity hover:opacity-95"
+              className="brand-gradient-bg inline-flex min-h-[44px] items-center gap-2 rounded-full px-6 py-2 text-xs font-semibold text-white shadow-md transition-opacity hover:opacity-95 disabled:opacity-60"
             >
               <Save className="h-4 w-4" aria-hidden="true" />
-              {isHi ? 'सेव करें और लाइव लागू करें' : 'Save & Apply Live'}
+              {isCloudSyncing
+                ? isHi
+                  ? 'सेव हो रहा है…'
+                  : 'Publishing…'
+                : isHi
+                  ? 'सेव करें और लाइव लागू करें'
+                  : 'Save & Publish Live'}
             </button>
           </div>
         )}
       </main>
+
+      {/* Cloud Save Toast */}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            role="status"
+            aria-live="polite"
+            initial={{ opacity: 0, y: 24, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 16, scale: 0.96 }}
+            transition={{ duration: 0.25 }}
+            className={`fixed right-5 bottom-5 z-50 flex items-center gap-2.5 rounded-2xl border px-5 py-3.5 text-xs font-semibold shadow-xl sm:text-sm ${
+              toast.type === 'error'
+                ? 'border-rose-700/60 bg-rose-950 text-rose-100'
+                : 'border-emerald-500/40 bg-slate-950 text-emerald-50'
+            }`}
+          >
+            {toast.type === 'error' ? (
+              <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />
+            )}
+            <span>{toast.text}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

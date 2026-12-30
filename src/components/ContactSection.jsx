@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../context/useLanguage';
 import { useSiteSettings } from '../context/useSiteSettings';
-import { buildWhatsAppUrl, STORE_CONFIG } from '../data/storeConfig';
+import { buildMapUrls, buildWhatsAppUrl, STORE_CONFIG } from '../data/storeConfig';
 
 const INITIAL_FORM = {
   fullName: '',
@@ -40,6 +40,7 @@ export default function ContactSection() {
   const waNumber = settings.contact.whatsappBusinessNumber;
   const displayPhone = settings.contact.displayPhone;
   const emailAddr = settings.contact.email;
+  const mapUrls = buildMapUrls(settings.contact);
   const storeFullName =
     [settings.brand.brandName, settings.brand.brandSuffix].filter(Boolean).join(' ').trim() ||
     t.brand.fullName;
@@ -211,7 +212,7 @@ export default function ContactSection() {
                       {settings.contact.addressLine2}
                     </p>
                     <a
-                      href={settings.contact.directionsUrl}
+                      href={mapUrls.linkUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:text-sky-800 dark:text-sky-400 dark:hover:text-sky-300"
@@ -310,7 +311,7 @@ export default function ContactSection() {
             <div className="overflow-hidden rounded-3xl border border-slate-200 bg-slate-100 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <iframe
                 title={t.contact.mapTitle}
-                src={`https://maps.google.com/maps?q=${encodeURIComponent(settings.contact.embedQuery)}&t=&z=14&ie=UTF8&iwloc=&output=embed`}
+                src={mapUrls.embedUrl}
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
                 className="h-64 w-full border-0 dark:opacity-90 dark:brightness-90 dark:contrast-110"

@@ -1,6 +1,6 @@
 # VitalCare Pharmacy — Modern Bilingual Healthcare Website
 
-A modern, responsive, and accessible pharmacy & healthcare store website built with **React 19**, **Vite**, **Tailwind CSS v4**, and **Framer Motion**. Includes **Light & Dark Mode**, **English & Hindi (`EN | हिन्दी`)** bilingual support, WhatsApp direct enquiry integration, and an in-browser Store Owner Catalog Editor.
+A modern, responsive, and accessible pharmacy & healthcare store website built with **React 19**, **Vite**, **Tailwind CSS v4**, **Framer Motion**, and **Supabase** (PostgreSQL + Auth + Storage + Realtime). Includes **Light & Dark Mode**, **English & Hindi (`EN | हिन्दी`)** bilingual support, WhatsApp direct enquiry integration, and a protected Cloud-Synced Admin Portal (`#/admin`).
 
 > **Live Demo:** [https://chetanbarfa016.github.io/premium-pharmacy/](https://chetanbarfa016.github.io/premium-pharmacy/)
 
@@ -49,6 +49,7 @@ A modern, responsive, and accessible pharmacy & healthcare store website built w
 - **Styling:** Tailwind CSS v4 (`@tailwindcss/vite`)
 - **Animations:** Framer Motion
 - **Icons:** Lucide React
+- **Backend / Cloud Sync:** Supabase (PostgreSQL + Auth + Storage + Realtime)
 - **Linting:** Oxlint
 
 ---
@@ -75,6 +76,18 @@ npm run build
 ```bash
 npm run preview
 ```
+
+---
+
+## Admin Access & Cloud Database Setup (Supabase)
+
+- **Accessing Admin:** Open `#/admin` or `?admin` in the URL (`https://chetanbarfa016.github.io/premium-pharmacy/#/admin`).
+- **Multi-Device Cloud Sync:** Storefront settings, services, products, testimonials, uploaded photos (`pharmacy-media` bucket), and customer enquiries sync across all phones and computers via **Supabase** (`pharmacy_settings`, `pharmacy_services`, `pharmacy_products`, `pharmacy_testimonials`, `pharmacy_enquiries`) with `localStorage` as an instant cache.
+- **One-Time Supabase Setup:**
+  1. Open your Supabase project → **SQL Editor** → paste and run [`supabase/schema.sql`](supabase/schema.sql) (uses dedicated `pharmacy_*` tables so it never collides with other projects).
+  2. Go to **Authentication → Users → Add user** and create your Admin email & password (enable **Auto Confirm User**).
+  3. (Recommended) Disable public sign-ups under **Authentication → Sign In / Providers** so only your created Admin user can sign in.
+  4. Sign in at `#/admin`, edit anything (including **Store Map Location Studio** & cloud photo uploads), and click **Save & Publish Live**.
 
 ---
 

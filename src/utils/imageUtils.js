@@ -1,7 +1,8 @@
+import { PHARMACY_MEDIA_BUCKET, supabase } from '../lib/supabaseClient';
+
 /**
  * Client-side image helper for Admin Panel uploads.
- * Resizes and compresses images via <canvas> so multiple photos fit
- * comfortably inside browser localStorage without quota errors.
+ * Resizes and compresses images via <canvas> so uploads are fast and lightweight.
  */
 export function processImageFile(file, { maxWidth = 1200, maxHeight = 900, quality = 0.82 } = {}) {
   return new Promise((resolve, reject) => {
@@ -10,7 +11,6 @@ export function processImageFile(file, { maxWidth = 1200, maxHeight = 900, quali
       return;
     }
 
-    // Preserve small SVGs directly as data URLs
     if (file.type === 'image/svg+xml' && file.size <= 150 * 1024) {
       const reader = new FileReader();
       reader.onload = () => resolve(String(reader.result));
@@ -40,7 +40,6 @@ export function processImageFile(file, { maxWidth = 1200, maxHeight = 900, quali
         }
         ctx.drawImage(img, 0, 0, width, height);
 
-        // Preserve transparency for PNG logos if needed, else use JPEG for compact size
         const usePng = file.type === 'image/png' && maxWidth <= 512;
         const mime = usePng ? 'image/png' : 'image/jpeg';
         const dataUrl = canvas.toDataURL(mime, quality);
@@ -50,4 +49,49 @@ export function processImageFile(file, { maxWidth = 1200, maxHeight = 900, quali
     };
     reader.readAsDataURL(file);
   });
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [header, base64] = dataUrl.split(',');
+  const mimeMatch = header.match(/data:([^;]+);/);
+  const mime = mimeMatch?.[1] || 'image/jpeg';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return { blob: new Blob([bytes], { type: mime }), mime };
+}
+
+/**
+ * Compresses image and uploads to Supabase Storage bucket (`pharmacy-media`).
+ * Returns public cloud URL so all devices/mobiles load the uploaded photo.
+ * Falls back to compressed Data URL if Storage is not yet initialized.
+ */
+export async function uploadPharmacyImage(file, folder = 'general', options = {}) {
+  const dataUrl = await processImageFile(file, options);
+  if (!supabase) return dataUrl;
+
+  try {
+    const { blob, mime } = dataUrlToBlob(dataUrl);
+    const ext = mime === 'image/png' ? 'png' : mime === 'image/svg+xml' ? 'svg' : 'jpg';
+    const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(PHARMACY_MEDIA_BUCKET)
+      .upload(filePath, blob, {
+        contentType: mime,
+        cacheControl: '31536000',
+        upsert: true,
+      });
+
+    if (uploadError) {
+      return dataUrl;
+    }
+
+    const { data } = supabase.storage.from(PHARMACY_MEDIA_BUCKET).getPublicUrl(filePath);
+    return data?.publicUrl || dataUrl;
+  } catch {
+    return dataUrl;
+  }
 }
