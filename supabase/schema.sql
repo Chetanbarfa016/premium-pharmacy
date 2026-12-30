@@ -207,3 +207,6 @@ begin
   alter publication supabase_realtime add table public.pharmacy_enquiries;
 exception when duplicate_object then null;
 end $$;
+
+-- 6. Reload PostgREST schema cache immediately
+notify pgrst, 'reload schema';
